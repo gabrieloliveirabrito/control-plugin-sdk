@@ -11,7 +11,7 @@ class Logger
         const char* name;
 
         static FILE* logInstance;
-        static char* loggerName;
+        static const char* loggerName;
         static int initialized;
 
     public:

@@ -1,7 +1,7 @@
 #include "Logger.h"
 
 FILE *Logger::logInstance = nullptr;
-char* Logger::loggerName = nullptr;
+const char* Logger::loggerName = nullptr;
 int Logger::initialized = 0;
 
 int Logger::Init(const char *loggerName)
@@ -24,14 +24,7 @@ int Logger::Init(const char *loggerName)
         return ERROR_NO_LOCALAPPDATA;
     }
 
-    constexpr size_t LoggerNameSize = sizeof(Logger::loggerName);
-    const size_t nameLength = strlen(loggerName);
-
-    if (nameLength >= LoggerNameSize)
-    {
-        return ERROR_LOGGER_NAME_MAX_SIZE;
-    }
-    memcpy(Logger::loggerName, loggerName, nameLength + 1);
+    Logger::loggerName = loggerName;
 
     char path[MAX_PATH] { };
     int written = snprintf(
