@@ -10,7 +10,7 @@
 namespace ModuleHelper
 {
     std::string GetModuleName();
-    char* GetModuleLoggerFileName();
+    std::string GetModuleLoggerFileName();
 }
 
 #endif

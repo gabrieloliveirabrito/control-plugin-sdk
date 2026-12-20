@@ -31,3 +31,7 @@ set_target_properties(ControlPluginSDK PROPERTIES
     PREFIX ""
     SUFFIX ".dll"
 )
+
+target_include_directories(ControlPluginSDK PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)

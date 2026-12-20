@@ -1,5 +1,5 @@
 #include "Logger.h"
-#include <Helper/ModuleHelper.h>
+#include <SDK/Helper/ModuleHelper.h>
 
 FILE *Logger::logInstance = nullptr;
 const char *Logger::loggerName = nullptr;
@@ -38,7 +38,7 @@ int Logger::Init(const char *loggerName)
         localAppData,
         loggerName);
 
-    if (written < 0 || written >= sizeof(path))
+    if (written < 0 || static_cast<size_t>(written) >= sizeof(path))
     {
         DebugLog("Failed to create Plugin log path! Written: %d", written);
         return ERROR_LOG_PATH_FAILED;
@@ -110,15 +110,15 @@ void Logger::Log(const char *message, ...)
 
 void Logger::DebugLog(const char *message, ...)
 {
-    if (!!message)
+    if (!message)
     {
         return;
     }
 
     FILE *logInstance = nullptr;
-    char *logPath = ModuleHelper::GetModuleLoggerFileName();
+    std::string logPath = ModuleHelper::GetModuleLoggerFileName();
 
-    errno_t result = fopen_s(&logInstance, logPath, "a");
+    errno_t result = fopen_s(&logInstance, logPath.c_str(), "a");
     if (result != 0 || !logInstance)
     {
         OutputDebugString("Failed to open debug log file!");

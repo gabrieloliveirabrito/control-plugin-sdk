@@ -1,13 +1,13 @@
 #ifndef MEMORY_DUMPER_H
 #define MEMORY_DUMPER_H
 
-#include <windows.h>
-#include <cstddef>
+#include <SDK/Core/Logger.h>
 
 class MemoryDumper
 {
-    private:
-        static Logger logger;
+private:
+    static Logger logger;
+
 public:
     static bool IsReadable(const void *address, size_t size);
 

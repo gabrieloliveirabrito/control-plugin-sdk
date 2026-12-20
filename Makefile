@@ -1,7 +1,8 @@
 
 CXX := x86_64-w64-mingw32-g++
 
-CPPFLAGS := -Iinclude
+SDK_DIR := src
+CPPFLAGS := -Iinclude -I$(SDK_DIR)
 
 CXXFLAGS := -O2 -Wall -Wextra \
             -static-libgcc -static-libstdc++
