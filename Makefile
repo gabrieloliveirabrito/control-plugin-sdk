@@ -7,7 +7,7 @@ CXXFLAGS := -O2 -Wall -Wextra \
             -static-libgcc -static-libstdc++
 
 TARGET := ControkPluginSDK.dll
-SOURCES := $(shell find . -type f -name '*.cpp')
+SOURCES := $(shell find src -type f -name '*.cpp')
 
 .PHONY: all mingw cmake install clean
 
