@@ -8,33 +8,48 @@ int Logger::Init(const char *loggerName)
 {
     if (logInstance || initialized)
     {
-        return -1;
+        return ERROR_NOT_INITIALIZED;
     }
 
-    char path[MAX_PATH];
-    DWORD size = GetEnvironmentVariableA("LOCALAPPDATA", path, MAX_PATH);
+    if (!loggerName || !loggerName[0])
+    {
+        return ERROR_EMPTY_LOGGER_NAME;
+    }
+
+    char localAppData[MAX_PATH] { };
+    DWORD size = GetEnvironmentVariableA("LOCALAPPDATA", localAppData, MAX_PATH);
 
     if (size == 0 || size >= MAX_PATH)
     {
-        return -1;
+        return ERROR_NO_LOCALAPPDATA;
     }
 
-    strcpy(Logger::loggerName, loggerName);
+    constexpr size_t LoggerNameSize = sizeof(Logger::loggerName);
+    const size_t nameLength = strlen(loggerName);
 
+    if (nameLength >= LoggerNameSize)
+    {
+        return ERROR_LOGGER_NAME_MAX_SIZE;
+    }
+    memcpy(Logger::loggerName, loggerName, nameLength + 1);
+
+    char path[MAX_PATH] { };
     int written = snprintf(
-        path + size,
-        MAX_PATH - size,
-        "\\Remedy\\Control\\%s.log",
-        loggerName);
+        path,
+        sizeof(path),
+        "%s\\Remedy\\Control\\%s.log",
+        localAppData,
+        loggerName
+    );
 
     if (written < 0 || written >= MAX_PATH - (int)size)
     {
-        return -2;
+        return ERROR_LOG_PATH_FAILED;
     }
 
     if (fopen_s(&logInstance, path, "a") != 0 || !logInstance)
     {
-        return -3;
+        return ERROR_LOG_FOPEN_FAILED;
     }
 
     initialized = 1;
