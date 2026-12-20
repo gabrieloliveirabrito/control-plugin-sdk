@@ -26,6 +26,9 @@ MINHOOK_SOURCES := \
 SDK_OBJECTS := $(patsubst $(SDK_DIR)/%.cpp,build/%.o,$(SDK_SOURCES))
 MINHOOK_OBJECTS := $(patsubst $(MINHOOK_DIR)/src/%.c,build/minhook/%.o,$(MINHOOK_SOURCES))
 
+STEAM_ROOT ?= $(HOME)/.local/share/Steam
+CONTROL_DIR ?= $(STEAM_ROOT)/steamapps/common/Control
+
 TARGET := libControlPluginSDK.a
 
 .PHONY: all mingw cmake clean
