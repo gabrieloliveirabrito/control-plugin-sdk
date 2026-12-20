@@ -35,7 +35,7 @@ int Logger::Init(const char *loggerName)
         loggerName
     );
 
-    if (written < 0 || written >= MAX_PATH - (int)size)
+    if (written < 0 || written >= sizeof(path))
     {
         return ERROR_LOG_PATH_FAILED;
     }
