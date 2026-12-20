@@ -24,6 +24,7 @@ class Logger
         static void Close();
 
         void Log(const char* message, ...);
+        static void DebugLog(const char* message, ...);
 
         static const int ERROR_NOT_INITIALIZED = -1;
         static const int ERROR_EMPTY_LOGGER_NAME = -2;
@@ -31,6 +32,7 @@ class Logger
         static const int ERROR_LOGGER_NAME_MAX_SIZE = -4;
         static const int ERROR_LOG_PATH_FAILED = -5;
         static const int ERROR_LOG_FOPEN_FAILED = -6;
+        static const int ERROR_LOG_ALREADY_INITIALIZED = -7;
 };
 
 #endif
