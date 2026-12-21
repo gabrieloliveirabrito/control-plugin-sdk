@@ -2,9 +2,9 @@
 
 ## Overview
 
-**Control Ultimate Edition** is a third-person action-adventure game developed by **Remedy Entertainment**, published by 505 Games (original publisher), now published by Remedy Entertainment. The game uses the proprietary Northlight engine and features the supernatural abilities of Director Jesse Faden.
+**Control Ultimate Edition** is a third-person action-adventure game developed by **Remedy Entertainment**, published by 505 Games (original publisher) and Remedy Entertainment. The game uses the proprietary **Northlight engine** and features the supernatural abilities of Director Jesse Faden, an ex-Bureau operative who must stop the control entity known as "The Founder" from consuming reality itself through the Ouroboros ritual system.
 
-*Source: PCGamingWiki, Epic Games Store, Steam official listings*
+*Sources: PCGamingWiki, Epic Games Store, Steam official listings, Remedy Entertainment*
 
 ## Technical Specifications
 
@@ -74,24 +74,26 @@ When developing plugins for Control, keep these guidelines in mind:
 
 ### Critical Guidelines
 
-- **Never substitute another game from the Remedy catalog** - Control is the target application
+- **Never substitute another game from the Remedy catalog** - Control is the target application. Do not attempt reverse engineering on Max Payne or other Remedy titles.
 - **Do not invent game information** - Use official sources when researching game-specific behavior
 - **Official Documentation Sources**: PCGamingWiki, Epic Games Store, Steam official listings, CanMyPC
 - **Respect memory protection mechanisms** to avoid plugin instability
+- **Never modify the executable or DLL directly** outside of the plugin framework
 
 ### Platform-Specific Considerations
 
-- The project targets Windows exclusively (x64 only)
-- MinGW-w64 on Linux is used only to generate Windows binaries (.dll/.exe)
+- The project targets Windows exclusively (x64 only) regardless of compilation platform
+- MinGW-w64 on Linux generates Windows binaries (.dll/.exe) for Wine compatibility
 - Control Ultimate Edition runs natively on Windows; when running on Linux via Wine, the same Windows DLLs are expected
+- **No macOS/Linux native execution** - all plugins must be compiled as Windows format
 
 ### Game Mechanics Relevant for Hooking
 
 | Feature | Plugin Consideration |
 |---------|---------------------|
-| Telekinetic Abilities | May require state tracking and ability management hooks |
-| Service Weapon forms | Potential mod/integration points |
-| Bureau alerts & collectibles | Possible system-wide hook opportunities |
+| Telekinetic Abilities (Telekinesis) | May require state tracking and ability management hooks |
+| Service Weapon forms | Potential mod/integration points for player equipment |
+| Bureau alerts & collectibles | Possible system-wide hook opportunities for gameplay systems |
 | Non-linear narrative | Consider player choice and dialogue state preservation |
 
 ---
