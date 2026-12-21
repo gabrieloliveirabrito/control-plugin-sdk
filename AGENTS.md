@@ -61,9 +61,24 @@ cmake --build .
 3. MinHook is already in `external/minhook/`
 
 ### Reverse Engineering
-- Consult `reverse-engineering/index.md` for known addresses
-- Update database with verified findings only
-- Keep hypotheses separate from confirmed facts
+All detailed guidelines, including the database structure, investigation rules, and procedures, must be followed according to `reverse-engineering/README.md`. Always consult this file for the source of truth regarding Ghidra database interaction.
+
+
+## Mandatory MCP Tool Compliance
+
+Ghidra MCP is the single source of truth for binary analysis.
+
+1. NEVER invent tool names, arguments, function names, addresses, signatures or results.
+2. Before using a Ghidra tool, inspect its actual registered name and input schema.
+3. Arguments MUST match the registered JSON schema exactly.
+4. Never replace a required parameter with a guessed alternative.
+5. If a tool call fails validation, inspect the error and correct the call using the reported schema.
+6. Never simulate, reconstruct, or guess Ghidra results.
+7. Never use conversation history or model knowledge as a substitute for querying Ghidra.
+8. Every binary analysis statement must be supported by an actual MCP response.
+9. If MCP data is unavailable, explicitly say so.
+10. Never claim that a function exists until Ghidra confirms it.
+
 
 ## 📝 Quick Reference Commands
 
