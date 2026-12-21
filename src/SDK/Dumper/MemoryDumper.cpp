@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+// Variável estática para usar o logger nomeado
 Logger MemoryDumper::logger("Memory Dumper");
 
 bool MemoryDumper::IsReadable(const void *address, size_t size)
@@ -38,12 +39,12 @@ void MemoryDumper::Dump(
     const void *address,
     size_t size)
 {
-    logger.Log("========== %s ==========", name);
-    logger.Log("Address: %p | Size: 0x%zX", address, size);
+    logger.Info("========== %s ==========", name);
+    logger.Info("Address: %p | Size: 0x%zX", address, size);
 
     if (!IsReadable(address, size))
     {
-        logger.Log("Memory is not readable.");
+        logger.Info("Memory is not readable.");
         return;
     }
 
@@ -72,7 +73,7 @@ void MemoryDumper::Dump(
                            : '.';
         }
 
-        logger.Log("+%08zX: %-48s |%s|", offset, hex, ascii);
+        logger.Info("+%08zX: %-48s |%s|", offset, hex, ascii);
     }
 }
 
@@ -81,24 +82,24 @@ void MemoryDumper::DumpVTable(
     const void *address,
     size_t entries)
 {
-    logger.Log("========== VTABLE: %s ==========", name);
+    logger.Info("========== VTABLE: %s ==========", name);
 
     if (!IsReadable(address, sizeof(uintptr_t)))
     {
-        logger.Log("Invalid vtable address.");
+        logger.Info("Invalid vtable address.");
         return;
     }
 
     uintptr_t vtable = 0;
     std::memcpy(&vtable, address, sizeof(vtable));
 
-    logger.Log("VTable address: %p", reinterpret_cast<void *>(vtable));
+    logger.Info("VTable address: %p", reinterpret_cast<void *>(vtable));
 
     if (entries > SIZE_MAX / sizeof(uintptr_t) ||
         !IsReadable(reinterpret_cast<void *>(vtable),
                     entries * sizeof(uintptr_t)))
     {
-        logger.Log("VTable memory is not readable.");
+        logger.Info("VTable memory is not readable.");
         return;
     }
 
@@ -112,7 +113,7 @@ void MemoryDumper::DumpVTable(
                 vtable + i * sizeof(uintptr_t)),
             sizeof(function));
 
-        logger.Log(
+        logger.Info(
             "VTable[%02zu]: %p",
             i,
             reinterpret_cast<void *>(function));
