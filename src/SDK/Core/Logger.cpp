@@ -1,5 +1,33 @@
 #include "Logger.h"
 #include <SDK/Helper/ModuleHelper.h>
+#include <stdarg.h>
+#include <cstdio>
+#include <time.h>
+
+bool Logger::LogLevelEnabled(const LogLevel level)
+{
+    return this->logLevel <= level;
+}
+
+// Helper function to return level prefix string for use with vfprintf
+const char* Logger::GetLevelPrefix(const LogLevel level)
+{
+    switch (level)
+    {
+        case LogLevel::Info:
+            return "INFO";
+        case LogLevel::Warn:
+            return "WARN";
+        case LogLevel::Error:
+            return "ERROR";
+        case LogLevel::Critical:
+            return "CRITICAL";
+        case LogLevel::Debug:
+            return "DEBUG";
+        default:
+            return "LOG";
+    }
+}
 
 FILE *Logger::logInstance = nullptr;
 const char *Logger::loggerName = nullptr;
@@ -90,25 +118,34 @@ void Logger::Close()
     initialized = 0;
 }
 
-void Logger::Log(const char *message, ...)
+// Main Log method - logs with severity prefix and timestamp using vfprintf
+void Logger::Log(const LogLevel level, const char* message, va_list args)
 {
-    if (!logInstance || !message)
+    if (!logInstance || !LogLevelEnabled(level))
     {
         return;
     }
 
-    va_list args;
-    va_start(args, message);
-
-    fprintf(logInstance, "[%s - %s] ", loggerName, name);
+    // Get timestamp for this log entry
+    time_t now = time(nullptr);
+    struct tm* timeinfo = localtime(&now);
+    
+    char buffer[64];
+    strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", timeinfo);
+    
+    // Build the full prefix string using C-style concatenation for vfprintf
+    const char* plugin_name = loggerName;
+    const char* logger_name = name;
+    const char* level_prefix = GetLevelPrefix(level);
+    
+    fprintf(logInstance, "[%s - %s %s] %s:", buffer, plugin_name, logger_name, level_prefix);
     vfprintf(logInstance, message, args);
-    fprintf(logInstance, "\n");
 
     va_end(args);
     fflush(logInstance);
 }
 
-void Logger::DebugLog(const char *message, ...)
+void Logger::DebugLog(const char* message, ...)
 {
     if (!message)
     {
@@ -131,6 +168,7 @@ void Logger::DebugLog(const char *message, ...)
     va_start(args, message);
 
     fprintf(logInstance, "[%s] ", moduleName.c_str());
+    vfprintf(logInstance, "DEBUG: ", args);
     vfprintf(logInstance, message, args);
     fprintf(logInstance, "\n");
 
@@ -138,4 +176,75 @@ void Logger::DebugLog(const char *message, ...)
 
     fflush(logInstance);
     fclose(logInstance);
+}
+
+// Convenience methods delegate to Log with appropriate level prefix
+void Logger::Info(const char* format, ...)
+{
+    if (!logInstance)
+    {
+        Logger::DebugLog("Logger is not initialized!");
+        return;
+    }
+    
+    va_list args;
+    va_start(args, format);
+    
+    Logger::Log(LogLevel::Info, format, args);
+}
+
+void Logger::Warn(const char* format, ...)
+{
+    if (!logInstance)
+    {
+        Logger::DebugLog("Logger is not initialized!");
+        return;
+    }
+    
+    va_list args;
+    va_start(args, format);
+    
+    Logger::Log(LogLevel::Warn, format, args);
+}
+
+void Logger::Error(const char* format, ...)
+{
+    if (!logInstance)
+    {
+        Logger::DebugLog("Logger is not initialized!");
+        return;
+    }
+    
+    va_list args;
+    va_start(args, format);
+    
+    Logger::Log(LogLevel::Error, format, args);
+}
+
+void Logger::Critical(const char* format, ...)
+{
+    if (!logInstance)
+    {
+        Logger::DebugLog("Logger is not initialized!");
+        return;
+    }
+    
+    va_list args;
+    va_start(args, format);
+    
+    Logger::Log(LogLevel::Critical, format, args);
+}
+
+void Logger::Debug(const char* format, ...)
+{
+    if (!logInstance)
+    {
+        Logger::DebugLog("Logger is not initialized!");
+        return;
+    }
+    
+    va_list args;
+    va_start(args, format);
+    
+    Logger::Log(LogLevel::Debug, format, args);
 }
