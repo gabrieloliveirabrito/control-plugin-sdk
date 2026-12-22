@@ -77,7 +77,12 @@ Ghidra MCP is the single source of truth for binary analysis.
 7. Never use conversation history or model knowledge as a substitute for querying Ghidra.
 8. Every binary analysis statement must be supported by an actual MCP response.
 9. If MCP data is unavailable, explicitly say so.
-10. Never claim that a function exists until Ghidra confirms it.
+
+### 🔑 Mandatory Ghidra MCP API Reference
+**ATENÇÃO: REFORÇO CRÍTICO DE REGRAS**
+Todo e qualquer método ou função do Ghidra MCP deve ser consultado e utilizado **exclusivamente** conforme documentado em `docs/ghidra_mcp_methods.md` e `docs/ghidra_mcp_methods.json`.
+É **estritamente proibido** inventar, supor ou usar qualquer método de Ghidra MCP que não esteja listado. Estes documentos são a fonte única de verdade para todas as chamadas Ghidra.
+
 
 
 ## 📝 Quick Reference Commands

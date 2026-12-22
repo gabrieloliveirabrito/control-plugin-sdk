@@ -1,0 +1,375 @@
+{
+  "ghidra_list_open_programs": {
+    "description": "Lists all open programs across CodeBrowsers.",
+    "parameters": {
+      "parameters": []
+    }
+  },
+  "ghidra_list_project_files": {
+    "description": "Lists files/folders in the active Ghidra project.",
+    "parameters": {
+      "folder": "string (default: '/')",
+      "recursive": "boolean"
+    }
+  },
+  "ghidra_list_memory_blocks": {
+    "description": "Lists Ghidra memory blocks/segments and their ranges and permissions.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_list_exports": {
+    "description": "Lists exported functions and symbols.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_list_imports": {
+    "description": "Lists imported functions and symbols.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_get_program_info": {
+    "description": "Retrieves metadata about a program (name, language, compiler, memory size, function count).",
+    "parameters": {
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_list_analysis_options": {
+    "description": "Lists Auto Analysis options.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "filter": "string",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_list_analysis_presets": {
+    "description": "Lists saved Auto Analysis presets.",
+    "parameters": {}
+  },
+  "ghidra_get_analysis_status": {
+    "description": "Gets the status of Auto Analysis.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "scope": "enum ('current' or 'all_open')"
+    }
+  },
+  "ghidra_get_program_function_statistics": {
+    "description": "Provides program-wide counts and aggregate function size/parameter statistics.",
+    "parameters": {
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_list_functions": {
+    "description": "Lists functions by name pattern.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "pattern": "string",
+      "case_sensitive": "boolean",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_get_function_info": {
+    "description": "Gets a function's entry address, body ranges, parameters, return type, and C prototype.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_function_prototype": {
+    "description": "Gets a function's C prototype (declaration).",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_pseudocode": {
+    "description": "Decompiles a function into C-like pseudocode.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_pseudocode_batch": {
+    "description": "Decompiles a list of functions into pseudocode.",
+    "parameters": {
+      "functions": "list of strings",
+      "program_name": "string (optional)",
+      "start_line": "integer (optional)",
+      "max_lines": "integer (optional)"
+    }
+  },
+  "ghidra_get_disassembly": {
+    "description": "Reads existing assembly instructions and EOL comments.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_call_graph": {
+    "description": "Gets a recursive caller/callee graph for a function.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)",
+      "depth": "integer",
+      "direction": "enum ('to', 'from', 'both')"
+    }
+  },
+  "ghidra_get_callees": {
+    "description": "Lists functions directly called by a named function.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)",
+      "limit": "integer"
+    }
+  },
+  "ghidra_get_callers": {
+    "description": "Lists functions that directly call a named function.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)",
+      "limit": "integer"
+    }
+  },
+  "ghidra_get_control_flow_graph": {
+    "description": "Gets a function's basic blocks with predecessor/successor control-flow edges.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_function_comment": {
+    "description": "Gets the function-level comment.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_data_type": {
+    "description": "Gets details about a specific data type.",
+    "parameters": {
+      "name": "string",
+      "category": "string (optional)",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_list_data_types": {
+    "description": "Lists available data types.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "filter": "string",
+      "category": "string (optional)",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_get_structure_field_xrefs": {
+    "description": "Finds references to a structure field.",
+    "parameters": {
+      "structure_name": "string",
+      "program_name": "string (optional)",
+      "field_name": "string",
+      "field_offset": "integer",
+      "instance_address": "string (optional)",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_set_structure_field": {
+    "description": "Inserts or replaces a structure field at a byte offset.",
+    "parameters": {
+      "structure_name": "string",
+      "program_name": "string (optional)",
+      "field_offset": "integer",
+      "data_type": "string",
+      "op": "enum ('replace' or 'insert')",
+      "array_count": "integer (optional)",
+      "pointer_level": "integer (optional)"
+    }
+  },
+  "ghidra_name_structure_gap": {
+    "description": "Names an undefined structure gap as a byte array.",
+    "parameters": {
+      "structure_name": "string",
+      "program_name": "string (optional)",
+      "field_offset": "integer",
+      "field_name": "string",
+      "field_length": "integer"
+    }
+  },
+  "ghidra_get_hexdump": {
+    "description": "Reads memory as a hex and ASCII dump.",
+    "parameters": {
+      "address": "string",
+      "length": "integer",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_xrefs_from": {
+    "description": "Get outgoing references from an address.",
+    "parameters": {
+      "address": "string",
+      "program_name": "string (optional)",
+      "limit": "integer"
+    }
+  },
+  "ghidra_get_xrefs_to": {
+    "description": "Get incoming references to an address.",
+    "parameters": {
+      "address": "string",
+      "program_name": "string (optional)",
+      "limit": "integer"
+    }
+  },
+  "ghidra_get_current_address": {
+    "description": "Get the cursor address from the focused CodeBrowser.",
+    "parameters": {}
+  },
+  "ghidra_get_current_function": {
+    "description": "Get the function containing the focused CodeBrowser cursor.",
+    "parameters": {}
+  },
+  "ghidra_get_data_type": {
+    "description": "Get a data type's details by name and optional category path.",
+    "parameters": {
+      "name": "string",
+      "category": "string (optional)",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_disassembly": {
+    "description": "Read existing assembly instructions and EOL comments.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_function_byte_pattern": {
+    "description": "Get GhidrAssist's masked prefix byte pattern.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_function_hash": {
+    "description": "Computes SHA-256 over a function's body.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_function_info": {
+    "description": "Get a function's entry address, body ranges, parameters, return type, and C prototype.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_function_prototype": {
+    "description": "Get a function's C prototype (declaration).",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_get_function_stack_layout": {
+    "description": "Get a function's stack frame size, return-address offset, and stack variables.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_list_entry_points": {
+    "description": "List program entry-point addresses and corresponding symbols/functions.",
+    "parameters": {
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_list_namespaces": {
+    "description": "List program namespaces.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_list_classes": {
+    "description": "List classes with optional name-substring filtering and pagination.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "pattern": "string",
+      "case_sensitive": "boolean",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_list_data_types": {
+    "description": "List data types with optional name/category substring filters and pagination.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "filter": "string",
+      "category": "string (optional)",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_list_function_variables": {
+    "description": "Decompile a named function and list its parameters and local variables, types, and storage.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_list_function_comments": {
+    "description": "List the function comment and listing comments inside a named function.",
+    "parameters": {
+      "function": "string",
+      "program_name": "string (optional)"
+    }
+  },
+  "ghidra_list_tasks": {
+    "description": "List custom asynchronous jobs.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "status": "enum ('PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED')"
+    }
+  },
+  "ghidra_list_analysis_options": {
+    "description": "List Auto Analysis options.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "filter": "string",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  },
+  "ghidra_list_analysis_presets": {
+    "description": "List saved Auto Analysis presets.",
+    "parameters": {}
+  },
+  "ghidra_list_bookmarks": {
+    "description": "List bookmarks, optionally filtered by a category substring.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "category": "string (optional)"
+    }
+  },
+  "ghidra_list_data_variables": {
+    "description": "List defined data elements.",
+    "parameters": {
+      "program_name": "string (optional)",
+      "data_type_filter": "string",
+      "limit": "integer",
+      "offset": "integer"
+    }
+  }
+}
