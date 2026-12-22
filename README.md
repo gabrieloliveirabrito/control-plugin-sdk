@@ -212,7 +212,13 @@ Siga `docs/important_notes.md`:
 Siga `docs/code_patterns.md`:
 - MinHook é acessível apenas através da abstração do SDK
 - Garanta inicialização e shutdown adequados
-- Preserve assinaturas de função e convenções de chamada
+
+---
+### 🔑 Mandatory Ghidra MCP API Reference
+**ATENÇÃO: REFORÇO CRÍTICO DE REGRAS**
+Todo e qualquer método ou função do Ghidra MCP deve ser consultado e utilizado **exclusivamente** conforme documentado em `docs/ghidra_mcp_methods.md` e `docs/ghidra_mcp_methods.json`.
+É **estritamente proibido** inventar, supor ou usar qualquer método de Ghidra MCP que não esteja listado. Estes documentos são a fonte única de verdade para todas as chamadas Ghidra.
+
 - Limpeza segura ao remover hooks
 
 ---
