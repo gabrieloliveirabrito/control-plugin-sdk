@@ -22,15 +22,15 @@ For detailed info, consult these files:
 
 | Topic | Document Location |
 |-------|-------------------|
-| Target Game Specs | [`docs/game_info.md`](../docs/game_info.md) |
-| Architecture & Modules | [`docs/architecture.md`](../docs/architecture.md) |
-| Code Patterns (`Dump`, `IsReadable`) | [`docs/code_patterns.md`](../docs/code_patterns.md) |
-| Build Config (MinGW/CMake) | [`docs/build_configuration.md`](../docs/build_configuration.md) |
-| SPECS/ Templates | [`docs/roadmap_and_specs.md`](../docs/roadmap_and_specs.md) |
-| Reverse Engineering DB | [`docs/reverse_engineering_database.md`](../docs/reverse_engineering_database.md) |
-| Code Guidelines | [`docs/code_guidelines.md`](../docs/code_guidelines.md) |
-| Build & Debugging | [`docs/build_and_debugging.md`](../docs/build_and_debugging.md) |
-| Platform Rules | [`docs/important_notes.md`](../docs/important_notes.md) |
+| Target Game Specs | [`docs/game_info.md`](docs/game_info.md) |
+| Architecture & Modules | [`docs/architecture.md`](docs/architecture.md) |
+| Code Patterns (`Dump`, `IsReadable`) | [`docs/code_patterns.md`](docs/code_patterns.md) |
+| Build Config (MinGW/CMake) | [`docs/build_configuration.md`](docs/build_configuration.md) |
+| SPECS/ Templates | [`docs/roadmap_and_specs.md`](docs/roadmap_and_specs.md) |
+| Reverse Engineering DB | [`docs/reverse_engineering_database.md`](docs/reverse_engineering_database.md) |
+| Code Guidelines | [`docs/code_guidelines.md`](docs/code_guidelines.md) |
+| Build & Debugging | [`docs/build_and_debugging.md`](docs/build_and_debugging.md) |
+| Platform Rules | [`docs/important_notes.md`](docs/important_notes.md) |
 
 ## 🛠️ Agent Tasks
 
@@ -57,7 +57,7 @@ cmake --build .
 
 ### Feature Development
 1. Create file in `SPECS/` with numeric prefix (e.g., `001-feature.md`)
-2. Follow template from [`docs/roadmap_and_specs.md`](../docs/roadmap_and_specs.md)
+2. Follow template from [`docs/roadmap_and_specs.md`](docs/roadmap_and_specs.md)
 3. MinHook is already in `external/minhook/`
 
 ### Reverse Engineering
@@ -78,10 +78,129 @@ Ghidra MCP is the single source of truth for binary analysis.
 8. Every binary analysis statement must be supported by an actual MCP response.
 9. If MCP data is unavailable, explicitly say so.
 
-### 🔑 Mandatory Ghidra MCP API Reference
-**ATTENTION: CRITICAL RULE REINFORCEMENT**
-Every method or function in Ghidra MCP must be consulted and used **exclusively** as documented in `docs/ghidra_mcp_methods.md` and `docs/ghidra_mcp_methods.json`.
-It is **strictly forbidden** to invent, assume, or use any Ghidra MCP method that is not listed. These documents are the single source of truth for all Ghidra calls.
+## 🔑 Mandatory Tool Usage and API Reference
+
+### 1. Ghidra MCP: Strict API Compliance
+
+Every Ghidra MCP method or function MUST be consulted and used exclusively according to:
+
+- `docs/ghidra_mcp_methods.md`
+- `docs/ghidra_mcp_methods.json`
+
+These documents are the authoritative reference for Ghidra MCP operations.
+
+Strictly forbidden:
+- Inventing Ghidra MCP method names.
+- Assuming undocumented parameters or return structures.
+- Calling methods based on memory or examples from other MCP implementations.
+- Treating unavailable methods as implemented capabilities.
+
+If a required operation is not documented, inspect the available MCP tool definitions and report the limitation. Never fabricate a Ghidra MCP call.
+
+### 2. REA and Other MCP Servers
+
+The project is NOT restricted to Ghidra MCP.
+
+The agent is explicitly allowed and encouraged to use:
+
+- REA (Reverse Engineer Anything).
+- Other connected MCP servers.
+- Additional analysis and reverse-engineering tools.
+- Tools exposed by the active agent environment.
+
+For every MCP server:
+
+1. Discover the tools actually available in the current environment.
+2. Inspect their descriptions, input schemas and output formats.
+3. Use only tools that are actually exposed and supported.
+4. Follow the documentation and constraints specific to that tool.
+5. Do not assume that one MCP server uses the same API as another.
+
+The Ghidra MCP documentation restriction applies ONLY to Ghidra MCP calls. It MUST NOT prevent the use of REA or other MCP tools.
+
+When multiple tools can perform an operation, select the most appropriate one and avoid unnecessary duplicate analysis.
+
+### 3. Terminal, Bash and Filesystem Tools
+
+The agent is explicitly allowed to use terminal and filesystem tools, including:
+
+- Bash or the configured shell.
+- File creation, reading, editing and writing tools.
+- Command-line utilities.
+- Scripts for data extraction, transformation and validation.
+- Git and repository inspection tools.
+- Python and other available scripting runtimes.
+
+Use these tools whenever they are appropriate for the task.
+
+Filesystem operations are the required mechanism for maintaining the reverse-engineering database. Ghidra comments, MCP responses and console output are NOT substitutes for persistent database files.
+
+The agent MUST:
+- Read existing files before modifying them.
+- Preserve previously recorded information.
+- Update individual entity files instead of creating monolithic databases.
+- Validate JSON and other structured files after writing.
+- Verify that changes were actually saved.
+- Never claim successful persistence without checking the resulting files.
+
+Respect the syntax of the configured shell when executing commands.
+
+### 4. Tool Discovery and Capability Verification
+
+Before declaring that an operation is impossible:
+
+1. Inspect the available tools.
+2. Check whether another connected MCP provides the required capability.
+3. Check whether a terminal command, script or filesystem tool can perform the operation.
+4. Consider using the underlying API directly when accessible and permitted.
+5. Clearly distinguish unavailable functionality from functionality that has not yet been investigated.
+
+The absence of a dedicated MCP method does NOT imply that the underlying operation is impossible.
+
+### 5. Evidence and Source Attribution
+
+Every tool result must be evaluated according to its actual evidence.
+
+Classify findings as:
+
+- `CONFIRMED`: Directly supported by tool output, binary evidence or verified source data.
+- `INFERRED`: Strongly supported by multiple observations.
+- `HYPOTHESIS`: Plausible interpretation that requires further investigation.
+- `UNKNOWN`: Not established by available evidence.
+
+Never promote a hypothesis to a confirmed fact simply because a tool returned a plausible name or description.
+
+### 6. Incremental Persistence Is Mandatory
+
+Investigation and persistence are separate responsibilities.
+
+Whenever a useful discovery is validated:
+
+1. Record the evidence.
+2. Update the corresponding entity file.
+3. Update relevant references and indexes.
+4. Validate the saved content.
+5. Continue the investigation.
+
+Do NOT accumulate discoveries in the conversation context with the intention of saving everything later.
+
+Do NOT finish an investigation while leaving validated findings only in console output or conversation history.
+
+### 7. Tool Selection Priority
+
+Choose tools according to their capabilities, not according to an arbitrary restriction to a single provider.
+
+Examples:
+
+- Ghidra MCP: program analysis, functions, data types, references and decompilation.
+- REA: complementary reverse-engineering workflows and analysis.
+- Other MCPs: specialized capabilities exposed by their respective servers.
+- Terminal/Bash: filesystem operations, scripting, binary inspection and validation.
+- Python: structured data processing and custom analysis.
+
+Tools may be combined when doing so provides stronger evidence.
+
+Never assume that one tool replaces another. Cross-validate important findings whenever possible.
 
 
 ## 📝 Quick Reference Commands
