@@ -176,16 +176,17 @@ SDK::Logger::Critical("Plugin failed to initialize. Exiting...");
 
 ### Namespace Usage
 
-All SDK components must use the `ControlPluginSDK` namespace:
+All SDK components always never uses the ControlPluginSDK neither declare namespace on the code.
+The namespaces on the code only been used if needed
 
 ```cpp
-#include <plugin.h>
-
-using namespace ControlPluginSDK;
+#include <>
 
 void OnInitialization(InitParams params) {
-    // All SDK members accessed through namespace
-    std::string logMsg = Logger::Instance()->Info("Initializing");
+    #include <SDK/Core/Logger.h>
+
+    static Logger logger("Plugin Thread");
+    logger.Info("Plugin iniciado!");
 }
 ```
 

@@ -1,0 +1,24 @@
+{
+  "references": [
+    {
+      "from": "0x180001000",
+      "to": "0x180001000",
+      "type": "call",
+      "status": "discovered"
+    },
+    {
+      "from": "0x1800010b0",
+      "to": "0x1800010b0",
+      "type": "call",
+      "status": "discovered"
+    },
+    {
+      "from": "0x1800019e0",
+      "to": "0x1805ab520",
+      "type": "atexit",
+      "status": "discovered"
+    }
+  ],
+  "total_count": 3,
+  "last_updated": "2026-12-23T03:30:00Z"
+}

@@ -1,66 +1,63 @@
 # ControlPluginSDK
 
-**SDK para desenvolvimento de plugins e mods do [Control Ultimate Edition](https://www.ea.com/games/control/control-ultimate-edition)**
+**SDK for developing plugins and mods for [Control Ultimate Edition](https://www.ea.com/games/control/control-ultimate-edition)**
 
 ---
 
-## 🎮 Sobre o Jogo
+## 🎮 About the Game
 
-**Control Ultimate Edition** é um jogo de ação RPG em primeira pessoa desenvolvido pela Remedy Entertainment, estrelado por **Jesse Faden**. O jogo ocorre no Departamento de Controle (The Division), um escritório surrealista flutuante.
+**Control Ultimate Edition** is a first-person action RPG developed by Remedy Entertainment, starring **Jesse Faden**. The game takes place in The Department of Control, a surreal floating office.
 
-### Características Principais
+### Key Features
 
-- **Ambientação**: Escritório arquitetônico surrealista em escala vertical
-- **Poderes Psicocinéticos**: Manipulação de realidade através do Ouroboros
-- **Narrativa Não-linear**: Múltiplas finais baseadas nas ações do jogador
-- **Quebra-cabeças Complexos**: Integração física-mágica única
-- **Mundo Interconectado**: Ambientes verticais que se conectam dinamicamente
+- **Setting**: Surreal architectural office in a vertical scale
+- **Psychokinetic Powers**: Reality manipulation through the Ouroboros
+- **Non-linear Narrative**: Multiple endings based on player actions
+- **Complex Puzzles**: Unique physical-magical integration
+- **Interconnected World**: Vertical environments that connect dynamically
 
-### Edições Disponíveis
+### Available Editions
 
-- **Standard Edition**: Jogo base
-- **Ultimate Edition**: Inclui DLCs adicionais e conteúdo expandido
-
-
+- **Standard Edition**: Base game
+- **Ultimate Edition**: Includes additional DLC and expanded content
 
 ---
 
-## 📚 Documentação
+## 📚 Documentation
 
-### Arquivos Principais
+### Main Files
 
-| Arquivo | Descrição |
-|---------|-----------|
-| `docs/architecture.md` | Arquitetura do SDK - estrutura modular e responsabilidades |
-| `docs/code_patterns.md` | Padrões de código - métodos do SDK e hooks via MinHook |
-| `docs/build_configuration.md` | Build - pré-requisitos, CMake/Makefile, outputs |
-| `docs/roadmap_and_specs.md` | Roadmap - templates de SPECS para novos recursos |
-| `docs/reverse_engineering_database.md` | Database - uso do index e endereços conhecidos |
-| `docs/code_guidelines.md` | Diretrizes - naming, erros, platform handling |
-| `docs/build_and_debugging.md` | Debugging - builds limpos, símbolos debug |
-| `docs/important_notes.md` | Avisos críticos - Windows target, MinHook apenas |
-| `docs/support_and_contribution.md` | Contribuição - docs, features, process |
-| `docs/game_info.md` | Game Info - specs de Control Ultimate Edition |
+| File | Description |
+| :--- | :--- |
+| `docs/architecture.md` | SDK Architecture - modular structure and responsibilities |
+| `docs/code_patterns.md` | Code patterns - SDK methods and hooks via MinHook |
+| `docs/build_configuration.md` | Build - prerequisites, CMake/Makefile, outputs |
+| `docs/roadmap_and_specs.md` | Roadmap - SPECS templates for new features |
+| `docs/reverse_engineering_database.md` | Database - usage of index and known addresses |
+| `docs/code_guidelines.md` | Guidelines - naming, errors, platform handling |
+| `docs/build_and_debugging.md` | Debugging - clean builds, debug symbols |
+| `docs/important_notes.md` | Critical notices - Windows target, MinHook only |
+| `docs/support_and_contribution.md` | Contribution - docs, features, process |
+| `docs/game_info.md` | Game Info - Control Ultimate Edition specs |
 
-### Estrutura de SPECS
-
-Novas features serão documentadas em `SPECS/`:
-- Especificações numéricas (00X-feature-name.md)
-- Design de interfaces públicas
-- Dependencies e integrações requeridas
+### SPECS Structure
+New features will be documented in `SPECS/`:
+- Numeric specifications (00X-feature-name.md)
+- Public interface design
+- Required dependencies and integrations
 
 ---
 
-## 🏗️ Arquitetura
+## 🏗️ Architecture
 
-### Estrutura do Projeto
+### Project Structure
 
 ```
 ControlPluginSDK/
-├── include/           # Headers públicos (API)
-│   └── plugin.h      # Interface principal
-├── src/               # Implementação
-│   ├── Core/          # Logger, utilitários essenciais
+├── include/           # Public Headers (API)
+│   └── plugin.h      # Main interface
+├── src/               # Implementation
+│   ├── Core/          # Logger, essential utilities
 │   ├── Dumper/        # Memory analysis tools
 │   ├── hooking/       # MinHook management
 │   └── loader/        # Plugin initialization
@@ -68,214 +65,176 @@ ControlPluginSDK/
 └── build/             # Artifacts (.dll, .pdb)
 ```
 
-### Componentes Principais
+### Main Components
 
-| Componente | Responsabilidade | Arquivos |
-|------------|-----------------|----------|
-| **Core** | Logger singleton, utilitários | `src/Core/Logger.cpp` |
+| Component | Responsibility | Files |
+| :--- | :--- | :--- |
+| **Core** | Logger singleton, utilities | `src/Core/Logger.cpp` |
 | **Dumper** | Memory dump/VTable analysis | `src/Dumper/MemoryDumper.cpp` |
 | **Hook Manager** | MinHook wrapper | `src/hooking/` |
 | **Plugin Loader** | Init/cleanup flow | `src/loader/` |
 
-### Dependências
+### Dependencies
 
-- **MinHook**: Hooking (incluída via submodules)
-- **CMake**: Build system (primeiro) / Makefile wrapper
+- **MinHook**: Hooking (included via submodules)
+- **CMake**: Build system (primary) / Makefile wrapper
 - **Compiler**: MinGW-w64 GCC 16.2+ (Linux build host)
 - **Target Platform**: Windows x64 (runtime)
 
 ---
 
-## 🔧 Instalação e Build
+## 🔧 Installation and Build
 
----
-
-## 🔧 Instalação e Build
-
-### Pré-requisitos
+### Prerequisites
 
 - CMake 3.20+
-- GCC ou Clang com suporte a C++17
-- Windows (para builds nativos no jogo)
+- GCC or Clang with C++17 support
+- Windows (for native game builds)
 
-### Comandos de Build
+### Build Commands
 
 ```bash
-# Criar diretório build
+# Create build directory
 mkdir build && cd build
 
-# Compilar (CMake)
+# Compile (CMake)
 cmake .. -DCMAKE_CXX_COMPILER=g++
 cmake --build .
 
-# Ou usando Makefile wrapper
+# Or using Makefile wrapper
 make
 
-# Rebuild completo (limpa cache)
+# Full rebuild (clears cache)
 rm -rf build/* && mkdir build && cd build && make
 ```
 
-### Exportação DLL
+### DLL Export
 
-Após o build, os arquivos serão gerados em `build/`:
-- `ControlPluginSDK.dll` - Plugin principal (Windows x64)
-- `DebugSymbols.pdb` - Debug symbols (se enable build-type Debug)
+After building, the files will be generated in `build/`:
+- `ControlPluginSDK.dll` - Main plugin (Windows x64)
+- `DebugSymbols.pdb` - Debug symbols (if enable build-type Debug)
 
-**Importante:** A SDK gera binaries Windows (.dll/.exe). Quando executada no Linux via Wine, usa os mesmos arquivos Windows.
+**Important:** The SDK generates Windows binaries (.dll/.exe). When run on Linux via Wine, it uses the same Windows files.
 
 ---
 
-## 📁 Estrutura do Projeto
+## 📁 Project Structure
 
 ```
 ControlPluginSDK/
-├── AGENTS.md                    # Guidelines para agentes AI
-├── CMakeLists.txt               # Configuração de build
-├── Makefile                     # Wrapper para build Linux
-├── README.md                     # Documentação principal
-├── reverse-engineering/         # Database de endereços
-│   ├── index.md
-│   └── addresses.md
-├── docs/                        # Documentação técnica
-│   ├── architecture.md          # Estrutura modular do SDK
-│   ├── code_patterns.md         # Métodos e hooks patterns
-│   ├── build_configuration.md   # Pré-requisitos, CMake
-│   ├── roadmap_and_specs.md     # Templates de SPECS
-│   ├── reverse_engineering_db.md # Uso do database
-│   ├── code_guidelines.md       # Naming, erros, platform
-│   ├── build_and_debugging.md   # Builds limpos, debug
-│   ├── important_notes.md       # Avisos críticos
-│   ├── support_and_contribution.md # Docs e contribuição
-│   └── game_info.md             # Specs do Control Ultimate Edition
-├── external/                    # Dependências externas
-│   └── minhook/                # Biblioteca de hooking
-├── include/                     # Headers públicos (API)
-├── src/                         # Implementação SDK
-│   ├── Core/                   # Logger, utilitários essenciais
+├── AGENTS.md                    # Guidelines for AI agents
+├── CMakeLists.txt               # Build configuration
+├── Makefile                     # Linux build wrapper
+├── README.md                     # Main documentation
+├── docs/                        # Technical documentation
+│   ├── architecture.md          # SDK modular structure
+│   ├── code_patterns.md         # Methods and hooks patterns
+│   ├── build_configuration.md   # Prerequisites, CMake
+│   ├── roadmap_and_specs.md     # SPECS templates
+│   ├── reverse_engineering_db.md # Database usage
+│   ├── code_guidelines.md       # Naming, errors, platform
+│   ├── build_and_debugging.md   # Clean builds, debug
+│   ├── important_notes.md       # Critical notices
+│   ├── support_and_contribution.md # Docs and contribution
+│   └── game_info.md             # Control Ultimate Edition specs
+├── external/                    # External dependencies
+│   └── minhook/                # Hooking library
+├── include/                     # Public Headers (API)
+├── src/                         # SDK Implementation
+│   ├── Core/                   # Logger, essential utilities
 │   ├── Dumper/                 # Memory analysis tools
 │   ├── hooking/                # MinHook management
 │   └── loader/                 # Plugin init/cleanup
-└── SPECS/                       # Especificações de features
+└── SPECS/                       # Feature specifications
     └── 00X-feature-name.md
 ```
 
-**Arquivos principais:**
-- `include/plugin.h` - Interface pública principal
-- `src/plugin.cpp` - Implementação da interface
-- `build/ControlPluginSDK.dll` - Plugin final (Windows x64)
+**Key files:**
+- `include/plugin.h` - Main public interface
+- `src/plugin.cpp` - Interface implementation
+- `build/ControlPluginSDK.dll` - Final plugin (Windows x64)
 
----
+## ⚠️ Important Notices
 
-
-## 💡 Exemplo Básico
-
-```cpp
-#include <plugin.h>
-#include "ControlPluginSDK/SDK/Core/Logger.h"
-
-using namespace ControlPluginSDK;
-
-int main() {
-    auto& logger = Logger::Instance();
-    
-    logger->Info("SDK inicializada com sucesso");
-    logger->Warn("Alguns warnings não críticos");
-    logger->Error("Erro na inicialização do hook");
-    logger->Critical("Falha crítica - limpando recursos");
-    
-    return 0;
-}
-```
-
----
-
-
-## ⚠️ Avisos Importantes
-
-### Engenharia Reversa
-
-Siga `docs/reverse_engineering_database.md`:
-- **Nunca invente** endereços de memória ou RVAs
-- Documente evidências antes de implementar funções internas
-- Use Ghidra e inspeção de runtime quando necessário
-- Distinga fatos confirmados de especulações
+### Reverse Engineering
+Follow `docs/reverse_engineering_database.md`:
+- **Never invent** memory addresses or RVAs
+- Document evidence before implementing internal functions
+- Use Ghidra and runtime inspection when necessary
+- Distinguish between confirmed facts and speculations
 
 ### Platform Targeting
+Follow `docs/important_notes.md`:
+- **Never** use different executable branches based on compiled platform
+- Code runtime is always Windows - MinGW-w64 generates Windows .dll/.exe
+- Use `#ifdef` only for build-time config, not runtime logic
 
-Siga `docs/important_notes.md`:
-- **Nunca** use branches executáveis diferentes baseada em platform compilado
-- Code runtime é sempre Windows - MinGW-w64 gera Windows .dll/.exe
-- Use `#ifdef` apenas para build-time config, não runtime logic
-
-### Hooks e MinHook
-
-Siga `docs/code_patterns.md`:
-- MinHook é acessível apenas através da abstração do SDK
-- Garanta inicialização e shutdown adequados
+### Hooks and MinHook
+Follow `docs/code_patterns.md`:
+- MinHook is accessible only through the SDK abstraction
+- Ensure proper initialization and shutdown
 
 ---
+
 ### 🔑 Mandatory Ghidra MCP API Reference
-**ATENÇÃO: REFORÇO CRÍTICO DE REGRAS**
-Todo e qualquer método ou função do Ghidra MCP deve ser consultado e utilizado **exclusivamente** conforme documentado em `docs/ghidra_mcp_methods.md` e `docs/ghidra_mcp_methods.json`.
-É **estritamente proibido** inventar, supor ou usar qualquer método de Ghidra MCP que não esteja listado. Estes documentos são a fonte única de verdade para todas as chamadas Ghidra.
+**ATTENTION: CRITICAL RULES ENFORCEMENT**
+Every method or function in the Ghidra MCP must be consulted and used **exclusively** as documented in `docs/ghidra_mcp_methods.md` and `docs/ghidra_mcp_methods.json`.
+It is **strictly forbidden** to invent, assume, or use any Ghidra MCP method that is not listed. These documents are the single source of truth for all Ghidra calls.
 
-- Limpeza segura ao remover hooks
-
----
-
-
-## 🔄 Desenvolvimento com Plugins Consumidores
-
-Siga `docs/code_guidelines.md`:
-
-1. Mude a API pública apenas considerando consumidores existentes
-2. Mantenha interface independente da implementação interna do jogo
-3. Evite que plugins consumam headers internos do SDK
-4. Valide integração inspecionando plugins consumidores
-5. **Nunca** mova comportamento de gameplay para o SDK
-
-O SDK fornece capacidades; os plugins decidem como usá-las.
+- Safe cleanup when removing hooks
 
 ---
 
-## 🧪 Build e Validação
+## 🔄 Developing with Consumer Plugins
 
-### Antes de Mudar Configuração de Build
+Follow `docs/code_guidelines.md`:
 
-1. Inspecione `CMakeLists.txt` existente
-2. Entenda como MinHook é linkado
-3. Preserve compatibilidade com plugin consumidor
+1. Modify the public API only considering existing consumers
+2. Keep the interface independent of the internal game implementation
+3. Avoid plugins consuming internal SDK headers
+4. Validate integration by inspecting consumer plugins
+5. **Never** move gameplay behavior into the SDK
 
-### Após Mudanças de Código
-
-- Compile a SDK usando `make` ou `cmake --build .`
-- Teste com um plugin consumidor simples (se disponível)
-- Valide hooks e acesso à memória
+The SDK provides capabilities; plugins decide how to use them.
 
 ---
 
+## 🧪 Build and Validation
 
-## 📝 Contribuição
+### Before Changing Build Configuration
 
-Siga `docs/support_and_contribution.md`:
+1. Inspect existing `CMakeLists.txt`
+2. Understand how MinHook is linked
+3. Preserve compatibility with consumer plugin
 
-- Leia `docs/code_guidelines.md` antes de criar código novo
-- Use padrões de nomenclatura PascalCase, ControlPluginSDK:: prefix must never be used
-- Documente features novas em SPECS/ com templates numéricos
-- Teste build output em ambiente Windows (se possível)
+### After Code Changes
 
-
----
-
-## 📜 Licença
-
-Este SDK é desenvolvido para fins educacionais e pesquisa reversa. Consulte o EULA do Control Ultimate Edition para termos de uso.
+- Compile the SDK using `make` or `cmake --build .`
+- Test with a simple consumer plugin (if available)
+- Validate hooks and memory access
 
 ---
 
-## 🔗 Links Úteis
+## 📝 Contribution
 
-- [Control Ultimate Edition na EA](https://www.ea.com/games/control/control-ultimate-edition)
+Follow `docs/support_and_contribution.md`:
+
+- Read `docs/code_guidelines.md` before creating new code
+- Use PascalCase naming patterns, `ControlPluginSDK::` prefix must never be used
+- Document new features in SPECS/ with numeric templates
+- Test build output in a Windows environment (if possible)
+
+---
+
+## 📜 License
+
+This SDK is developed for educational purposes and reverse engineering research. See the Control Ultimate Edition EULA for terms of use.
+
+---
+
+## 🔗 Useful Links
+
+- [Control Ultimate Edition on EA](https://www.ea.com/games/control/control-ultimate-edition)
 - [Remedy Entertainment](https://www.remedyentertainment.com/)
 - [PCGamingWiki - Control](https://pcgamingwiki.com/wiki/Control)
 - [Epic Games Store](https://store.epicgames.com/en-US/p/control--ultimate-edition)
@@ -283,6 +242,6 @@ Este SDK é desenvolvido para fins educacionais e pesquisa reversa. Consulte o E
 
 ---
 
-**Desenvolvido em C++17, build com CMake. Hooks via MinHook.**
+**Developed in C++17, built with CMake. Hooks via MinHook.**
 
 *Project maintained for educational purposes only. Control Ultimate Edition is copyrighted by Remedy Entertainment and 505 Games.*
