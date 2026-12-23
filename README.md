@@ -149,11 +149,6 @@ ControlPluginSDK/
     └── 00X-feature-name.md
 ```
 
-**Key files:**
-- `include/plugin.h` - Main public interface
-- `src/plugin.cpp` - Interface implementation
-- `build/ControlPluginSDK.dll` - Final plugin (Windows x64)
-
 ## ⚠️ Important Notices
 
 ### Reverse Engineering
