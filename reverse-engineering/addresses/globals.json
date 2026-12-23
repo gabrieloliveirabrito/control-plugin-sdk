@@ -1,0 +1,24 @@
+{
+  "globals": [
+    {
+      "name": "coregame::ActionSystemComponentState::sm_hTypeHandle",
+      "address": "0x180001000",
+      "type": "uint",
+      "status": "discovered"
+    },
+    {
+      "name": "coregame::ActionSystemComponent::sm_hTypeHandle",
+      "address": "0x1800010b0",
+      "type": "uint",
+      "status": "discovered"
+    },
+    {
+      "name": "coregame::AudioIdentifier::AudioIdentifier",
+      "address": "0x1800019e0",
+      "value": "object_speed_toward_listener",
+      "status": "discovered"
+    }
+  ],
+  "total_count": 3,
+  "last_updated": "2026-12-23T03:30:00Z"
+}

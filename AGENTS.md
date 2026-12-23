@@ -61,7 +61,7 @@ cmake --build .
 3. MinHook is already in `external/minhook/`
 
 ### Reverse Engineering
-All detailed guidelines, including the database structure, investigation rules, and procedures, must be followed according to `reverse-engineering/README.md`. Always consult this file for the source of truth regarding Ghidra database interaction.
+All detailed guidelines, including the database structure, investigation rules, and procedures, must be followed according to `docs/reverse_engineering_database.md`. Always consult this file for the source of truth regarding Ghidra database interaction.
 
 
 ## Mandatory MCP Tool Compliance
@@ -79,10 +79,9 @@ Ghidra MCP is the single source of truth for binary analysis.
 9. If MCP data is unavailable, explicitly say so.
 
 ### 🔑 Mandatory Ghidra MCP API Reference
-**ATENÇÃO: REFORÇO CRÍTICO DE REGRAS**
-Todo e qualquer método ou função do Ghidra MCP deve ser consultado e utilizado **exclusivamente** conforme documentado em `docs/ghidra_mcp_methods.md` e `docs/ghidra_mcp_methods.json`.
-É **estritamente proibido** inventar, supor ou usar qualquer método de Ghidra MCP que não esteja listado. Estes documentos são a fonte única de verdade para todas as chamadas Ghidra.
-
+**ATTENTION: CRITICAL RULE REINFORCEMENT**
+Every method or function in Ghidra MCP must be consulted and used **exclusively** as documented in `docs/ghidra_mcp_methods.md` and `docs/ghidra_mcp_methods.json`.
+It is **strictly forbidden** to invent, assume, or use any Ghidra MCP method that is not listed. These documents are the single source of truth for all Ghidra calls.
 
 
 ## 📝 Quick Reference Commands
@@ -93,6 +92,14 @@ Todo e qualquer método ou função do Ghidra MCP deve ser consultado e utilizad
 | Debug symbols | `cmake .. -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-g3"` |
 | Force rebuild | `make clean && make src/SDK/Core/Logger.cpp.o` |
 
----
-
 *This file contains critical rules and documentation references for agents. For complete details, see the corresponding docs in `docs/`.*
+
+### 🚀 Development and Workflow Protocols (Mandatory)
+*   **Namespace Path Correction:** If a namespace is defined using `::` (e.g., `System::Core`), it MUST be mapped to a subdirectory structure (e.g., `System/Core/`) because Windows paths do not support the `:` character. Any existing directory path violating this must be updated.
+*   **PR Workflow (Mandatory):** All PRs must adhere to strict branch naming conventions:
+    *   Features: `feat/nome`
+    *   Fixes: `fix/nome`
+    *   Tasks/Maintenance: `chore/nome`
+    *   Documentation: `docs/nome`
+    *   The **Target Branch** for *all* PRs is **always** `development`, and never `main`.
+*   **Deployment Cycle:** When explicitly requested to "make a PR," the agent must execute the full sequence: 1) Create detailed commits for all edits; 2) Create the Pull Request (PR); 3) Push the PR branch.
