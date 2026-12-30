@@ -1,0 +1,51 @@
+{
+  "class": "CharacterControllerComponentState",
+  "methods": [
+    {
+      "name": "teleport",
+      "address": "1800c1d90",
+      "description": "private void (SIMDTransform); gets ComponentBase instance, calls physics::CharacterController::teleportAbsolute(*(instance+0x20), transform)"
+    },
+    {
+      "name": "fixTransform",
+      "address": "1800c1ce0",
+      "description": "private void (); reads this+0x1e0..0x1fc, calls physics::CharacterController::moveAbsolute(*(instance+0x20), transform)"
+    },
+    {
+      "name": "snapTransformSet",
+      "address": "1800c1d60",
+      "description": "void ()"
+    },
+    {
+      "name": "setKeyframed",
+      "address": "1800c1cd0",
+      "description": "void (bool); writes flag at +0x220"
+    },
+    {
+      "name": "reset",
+      "address": "1800c1de0",
+      "description": "void ()"
+    },
+    {
+      "name": "enableCollisions",
+      "address": "1800c1dd0",
+      "description": "void ()"
+    },
+    {
+      "name": "processFlowPins",
+      "address": "1800bfb00",
+      "description": "static void (); pins m_in_tWorldTransform, m_in_tRequestedMovement, m_in_funcTeleport->teleport, m_in_funcEnableCollisions->enableCollisions, m_in_bSnapTransform->snapTransformSet, m_out_funcTeleport, m_out_funcSetWorldTransform, m_out_vVelocity, m_out_vGroundVelocity, m_out_fCapsuleHeight, m_out_funcOnTouch"
+    },
+    {
+      "name": "getInterpolatedTransform",
+      "address": "1800c2cd0",
+      "description": "CharacterControllerComponent method; reads state+0x1e0 transform"
+    },
+    {
+      "name": "getTypeIDStatic",
+      "address": "1800c0940",
+      "description": "uint ()"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

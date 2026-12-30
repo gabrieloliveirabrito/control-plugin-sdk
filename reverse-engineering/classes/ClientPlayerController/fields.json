@@ -1,0 +1,16 @@
+{
+  "class": "ClientPlayerController",
+  "fields": [
+    {
+      "offset": "+0x58",
+      "type": "ClientGameSession*",
+      "description": "back-pointer to owning session (set from session)"
+    },
+    {
+      "offset": "+0x60",
+      "type": "GlobalID",
+      "description": "avatar entity GlobalID"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

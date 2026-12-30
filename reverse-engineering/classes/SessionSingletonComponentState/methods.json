@@ -1,0 +1,36 @@
+{
+  "class": "SessionSingletonComponentState",
+  "methods": [
+    {
+      "name": "SessionSingletonComponentState",
+      "address": "1800b1880",
+      "description": "constructor"
+    },
+    {
+      "name": "setGameSession",
+      "address": "1800b1ac0",
+      "description": "void (GameSession*); stores pointer at +0x78, registers/unregisters callbacks onClientConnected/onClientDisconnected/onAvatarSet/onAvatarCleared/onPlayerNameSet"
+    },
+    {
+      "name": "onAvatarSet",
+      "address": "1800b1d30",
+      "description": "private void (int, EntityState*); fires flow output at +0x5c"
+    },
+    {
+      "name": "onAvatarCleared",
+      "address": "1800b1d60",
+      "description": "private void (int); fires flow output at +0x64"
+    },
+    {
+      "name": "getTypeIDStatic",
+      "address": "1800b1610",
+      "description": "uint ()"
+    },
+    {
+      "name": "processFlowPins",
+      "address": "1800b1160",
+      "description": "static void ()"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

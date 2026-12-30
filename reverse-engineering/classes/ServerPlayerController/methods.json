@@ -1,0 +1,26 @@
+{
+  "class": "ServerPlayerController",
+  "methods": [
+    {
+      "name": "getAvatarObject",
+      "address": "1801a28c0",
+      "description": "EntityState* (); validates GlobalID at +0x78 (mask 0x3fff), resolves via r::GlobalIDMap::getPointer, uses generation/index tables in GameObjectManager to return EntityState*"
+    },
+    {
+      "name": "setAvatarObject",
+      "address": "1801a2600",
+      "description": "void (GameObjectState const&)"
+    },
+    {
+      "name": "clearAvatarObject",
+      "address": "1801a2810",
+      "description": "void ()"
+    },
+    {
+      "name": "refreshAvatarObject",
+      "address": "1801a2980",
+      "description": "void ()"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

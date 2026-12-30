@@ -1,0 +1,10 @@
+{
+  "name": "GameServerBase",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "180135b90",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode",
+  "summary": "Server base state machine. Exposes ServerGameSession via getGameSession (reads this+0xe8).",
+  "last_updated": "2026-12-29"
+}

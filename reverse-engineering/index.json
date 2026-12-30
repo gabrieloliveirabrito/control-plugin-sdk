@@ -1,1 +1,296 @@
-{}
+{
+  "entities": [
+    {
+      "type": "enum",
+      "name": "NetworkRole",
+      "category": "/Demangler/net",
+      "address": "18003c780",
+      "size": 4,
+      "status": "COMPLETE",
+      "enum_values": {
+        "1": "CLIENT",
+        "2": "SERVER",
+        "3": "OWNER"
+      },
+      "completed_sections": [
+        "type_info",
+        "enum_values",
+        "usage_patterns"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2024-12-23"
+    },
+    {
+      "type": "class",
+      "name": "DynamicEntitySpawner",
+      "category": "/coregame",
+      "address": "18007de10",
+      "status": "COMPLETE",
+      "method_count": 21,
+      "field_count": 6,
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "usage_patterns",
+        "network_role_integration"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2024-12-23"
+    },
+    {
+      "type": "class",
+      "name": "ServerGameSession",
+      "category": "/coregame",
+      "address": "18019b130",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "ClientGameSession",
+      "category": "/coregame",
+      "address": "1800ff9a0",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "ServerPlayerController",
+      "category": "/coregame",
+      "address": "1801a28c0",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "ClientPlayerController",
+      "category": "/coregame",
+      "address": "1801119f0",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "GameServerBase",
+      "category": "/coregame",
+      "address": "180135b90",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "GameClientBase",
+      "category": "/coregame",
+      "address": "180135140",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "EntityState",
+      "category": "/coregame",
+      "address": "1801279d0",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "TransformComponentState",
+      "category": "/coregame",
+      "address": "1801bd540",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "CharacterControllerComponentState",
+      "category": "/coregame",
+      "address": "1800c0fe0",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "CharacterStatusComponentState",
+      "category": "/coregame",
+      "address": "1800c7ec0",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "class",
+      "name": "SessionSingletonComponentState",
+      "category": "/coregame",
+      "address": "1800b1880",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "global",
+      "name": "s_pGameServerBase",
+      "address": "18089d798",
+      "status": "DOCUMENTED",
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "global",
+      "name": "s_pGameClientBase",
+      "address": "18089d7a0",
+      "status": "DOCUMENTED",
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "global",
+      "name": "GameObjectManager_sm_instances",
+      "address": "1805b4b78",
+      "status": "DOCUMENTED",
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "global",
+      "name": "GlobalIDMap_sm_pInstance",
+      "address": "1805b4b90",
+      "status": "DOCUMENTED",
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "struct",
+      "name": "SIMDTransform",
+      "size": 32,
+      "status": "DOCUMENTED",
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    },
+    {
+      "type": "struct",
+      "name": "ServerGameSession.Player",
+      "size": 120,
+      "status": "DOCUMENTED",
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-29"
+    }
+  ],
+  "investigation_state": {
+    "active_target": "PlayerAvatarAccess",
+    "current_progress": "Rota confirmada para obter EntityState* do avatar em single-player e manipular transform (teleport/setLocalTransform).",
+    "next_steps": [
+      "Validar em runtime a populacao de s_pGameServerBase->getGameSession() e getSinglePlayerAvatarObject()",
+      "Confirmar em prefab se m_out_funcTeleport de TransformComponentState esta ligado a m_in_funcTeleport de CharacterControllerComponentState",
+      "Implementar helper na SDK (se solicitado)"
+    ]
+  }
+}

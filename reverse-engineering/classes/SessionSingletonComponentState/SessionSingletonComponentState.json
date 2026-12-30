@@ -1,0 +1,10 @@
+{
+  "name": "SessionSingletonComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "1800b1880",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode / get_class_info",
+  "summary": "Per-session singleton component state. setGameSession stores GameSession* at +0x78 and registers onAvatarSet/onAvatarCleared callbacks; onAvatarSet/onAvatarCleared only fire flow events (do not store the avatar pointer).",
+  "last_updated": "2026-12-29"
+}

@@ -1,0 +1,36 @@
+{
+  "class": "ClientGameSession",
+  "methods": [
+    {
+      "name": "ClientGameSession",
+      "address": "1800ff9a0",
+      "description": "constructor"
+    },
+    {
+      "name": "getPlayerController",
+      "address": "180042840",
+      "description": "ClientPlayerController* (); returns *(ClientPlayerController**)(this+0x6d0)"
+    },
+    {
+      "name": "avatarObjectSet",
+      "address": "180100470",
+      "description": "void (GlobalID const&)"
+    },
+    {
+      "name": "update",
+      "address": "1800fff00",
+      "description": "void (float)"
+    },
+    {
+      "name": "clientLoadingComplete",
+      "address": "1800fffe0",
+      "description": "void (); iterates SessionSingletonComponentState list and calls setGameSession(this) on each"
+    },
+    {
+      "name": "isAvatarSelectionFinished",
+      "address": "180042850",
+      "description": "bool () const"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

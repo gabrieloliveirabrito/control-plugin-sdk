@@ -1,0 +1,31 @@
+{
+  "class": "EntityState",
+  "methods": [
+    {
+      "name": "EntityState",
+      "address": "1801279d0",
+      "description": "constructor"
+    },
+    {
+      "name": "getTransform",
+      "address": "180127bc0",
+      "description": "virtual Matrix4x3 getTransform() const; resolves TransformComponentState by type id; fallback reads *(this+0x38)+0xb0..0xdc"
+    },
+    {
+      "name": "instantiate",
+      "address": "180127a60",
+      "description": "GameObject* ()"
+    },
+    {
+      "name": "safeCast",
+      "address": "18000f230",
+      "description": "EntityState* (void*)"
+    },
+    {
+      "name": "getTypeIDStatic",
+      "address": "180127570",
+      "description": "uint ()"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "TransformComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "1801bd540",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode / get_class_info",
+  "summary": "Entity transform component state. Local transform at +0x60/+0x70, world transform at +0xc0/+0xd0. Public teleport(old,new) updates previous/world transform and fires the m_out_funcTeleport flow output pin (this+0x168). setLocalTransform and setWorldTransform update transforms and mark network dirty.",
+  "last_updated": "2026-12-29"
+}

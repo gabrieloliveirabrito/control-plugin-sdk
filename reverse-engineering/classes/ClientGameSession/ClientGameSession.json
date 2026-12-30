@@ -1,0 +1,10 @@
+{
+  "name": "ClientGameSession",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "1800ff9a0",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode",
+  "summary": "Client-side game session. Holds the ClientPlayerController pointer at +0x6d0.",
+  "last_updated": "2026-12-29"
+}

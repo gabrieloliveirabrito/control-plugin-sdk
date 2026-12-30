@@ -1,0 +1,36 @@
+{
+  "class": "CharacterStatusComponentState",
+  "methods": [
+    {
+      "name": "getPosition",
+      "address": "1800c7d30",
+      "description": "SIMDVector (); reads *(this+0x70)+0x10/+0x18"
+    },
+    {
+      "name": "getVelocity",
+      "address": "1800c7d20",
+      "description": "SIMDVector (); reads *(this+0x60)"
+    },
+    {
+      "name": "getPredictedPosition",
+      "address": "1800c8ae0",
+      "description": "SIMDVector ()"
+    },
+    {
+      "name": "IsCrouching",
+      "address": "1800c7d40",
+      "description": "bool ()"
+    },
+    {
+      "name": "getTypeIDStatic",
+      "address": "1800c8390",
+      "description": "uint ()"
+    },
+    {
+      "name": "processFlowPins",
+      "address": "1800c7da0",
+      "description": "static void ()"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

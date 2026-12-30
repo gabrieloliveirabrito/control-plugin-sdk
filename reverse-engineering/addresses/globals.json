@@ -17,8 +17,32 @@
       "address": "0x1800019e0",
       "value": "object_speed_toward_listener",
       "status": "discovered"
+    },
+    {
+      "name": "coregame::GameHelper::s_pGameServerBase",
+      "address": "0x18089d798",
+      "type": "GameServerBase*",
+      "status": "discovered"
+    },
+    {
+      "name": "coregame::GameHelper::s_pGameClientBase",
+      "address": "0x18089d7a0",
+      "type": "GameClientBase*",
+      "status": "discovered"
+    },
+    {
+      "name": "r::GameObjectManager::sm_instances",
+      "address": "0x1805b4b78",
+      "type": "GameObjectManager*[?]",
+      "status": "discovered"
+    },
+    {
+      "name": "r::GlobalIDMap::sm_pInstance (exref)",
+      "address": "0x1805b4b90",
+      "type": "GlobalIDMap*",
+      "status": "discovered"
     }
   ],
-  "total_count": 3,
-  "last_updated": "2026-12-23T03:30:00Z"
+  "total_count": 7,
+  "last_updated": "2026-12-29T00:00:00Z"
 }

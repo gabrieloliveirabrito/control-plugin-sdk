@@ -1,0 +1,11 @@
+{
+  "class": "GameServerBase",
+  "fields": [
+    {
+      "offset": "+0xe8",
+      "type": "ServerGameSession*",
+      "description": "current server session"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

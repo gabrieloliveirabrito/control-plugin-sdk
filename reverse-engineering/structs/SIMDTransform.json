@@ -1,0 +1,22 @@
+{
+  "name": "SIMDTransform",
+  "size": 32,
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode",
+  "summary": "32-byte transform: 4-float rotation quaternion at offsets 0x00..0x0f, 4-float position at offsets 0x10..0x1f. Confirmed by TransformComponentState::setLocalTransform/setWorldTransform comparisons and EntityState::getTransform output.",
+  "fields": [
+    {
+      "offset": "0x00",
+      "type": "float[4]",
+      "description": "rotation quaternion (x,y,z,w)"
+    },
+    {
+      "offset": "0x10",
+      "type": "float[4]",
+      "description": "position (x,y,z, w unused=0)"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "CharacterStatusComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "1800c7ec0",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode / get_class_info",
+  "summary": "Character status component state exposing position/velocity used by gameplay (e.g. aiming).",
+  "last_updated": "2026-12-29"
+}

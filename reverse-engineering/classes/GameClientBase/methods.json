@@ -1,0 +1,21 @@
+{
+  "class": "GameClientBase",
+  "methods": [
+    {
+      "name": "GameClientBase",
+      "address": "180135140",
+      "description": "constructor"
+    },
+    {
+      "name": "create",
+      "address": "1801353e0",
+      "description": "virtual void (StateMachineDefinition const&)"
+    },
+    {
+      "name": "getGameSession",
+      "address": "180135570",
+      "description": "ClientGameSession* (); returns *(ClientGameSession**)(this+0x140)"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}
