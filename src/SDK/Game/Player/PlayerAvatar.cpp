@@ -1,5 +1,6 @@
 #include "SDK/Game/Player/PlayerAvatar.h"
 
+#include "SDK/Core/ControlSDK.h"
 #include "SDK/Core/Logger.h"
 #include "SDK/Dumper/MemoryDumper.h"
 #include "SDK/Helper/ModuleHelper.h"
@@ -38,7 +39,6 @@ namespace
 
     Hook s_loadingCompleteHook;
     std::atomic<void *> s_cachedSession{nullptr};
-    std::atomic<bool> s_initialized{false};
     std::atomic<bool> s_missingModuleLogged{false};
 
     Logger &GetPlayerLogger()
@@ -125,24 +125,17 @@ namespace
     }
 }
 
-bool PlayerAvatar::Initialize()
+bool PlayerAvatar::InstallHooks()
 {
-    if (s_initialized.load())
+    if (s_loadingCompleteHook.IsCreated())
         return true;
 
     Logger &logger = GetPlayerLogger();
-
-    if (!Hook::Initialize())
-    {
-        logger.Error("Failed to initialize MinHook for PlayerAvatar");
-        return false;
-    }
 
     void *target = reinterpret_cast<void *>(ResolveCoreGameAddress(kServerLoadingCompleteRva));
     if (target == nullptr)
     {
         logger.Error("Failed to resolve ServerGameSession::serverLoadingComplete");
-        Hook::Uninitialize();
         return false;
     }
 
@@ -154,31 +147,20 @@ bool PlayerAvatar::Initialize()
             "Failed to hook ServerGameSession::serverLoadingComplete at %p: %s",
             target,
             s_loadingCompleteHook.GetLastStatusString());
-        Hook::Uninitialize();
         return false;
     }
 
-    s_initialized.store(true);
     logger.Info(
-        "PlayerAvatar initialized; serverLoadingComplete hooked at %p",
+        "PlayerAvatar hooks installed; serverLoadingComplete hooked at %p",
         target);
     return true;
 }
 
-void PlayerAvatar::Shutdown()
+void PlayerAvatar::RemoveHooks()
 {
-    if (!s_initialized.exchange(false))
-        return;
-
     s_loadingCompleteHook.Remove();
     s_cachedSession.store(nullptr);
-    Hook::Uninitialize();
-    GetPlayerLogger().Info("PlayerAvatar shut down");
-}
-
-bool PlayerAvatar::IsInitialized()
-{
-    return s_initialized.load();
+    GetPlayerLogger().Info("PlayerAvatar hooks removed");
 }
 
 void* PlayerAvatar::GetServerGameSession()
@@ -485,3 +467,6 @@ void PlayerAvatar::Detour_ServerLoadingComplete(void *serverGameSession)
             "serverLoadingComplete original trampoline is null");
     }
 }
+
+// Registration lives with the module itself.
+HOOK_REGISTER(PlayerAvatar)

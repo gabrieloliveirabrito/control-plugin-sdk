@@ -35,5 +35,13 @@ target_compile_definitions(ControlPluginSDK PUBLIC
     NOMINMAX
 )
 
+target_link_libraries(ControlPluginSDK PUBLIC
+    d3d11
+    d3d12
+    dxgi
+    d2d1
+    dwrite
+)
+
 # Instalação desativada - remova para habilitar com sintaxe correta
 # install(DIRECTORY src/SDK/ DESTINATION include PATTERN "*.h" DESTDIR "include")

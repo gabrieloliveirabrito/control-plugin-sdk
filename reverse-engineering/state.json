@@ -271,6 +271,21 @@
           "evidence"
         ],
         "pending_sections": []
+      },
+      {
+        "name": "NativeTextRendering",
+        "type": "investigation",
+        "program": "renderer_rmdwin10_f.dll",
+        "project_path": "/renderer_rmdwin10_f.dll",
+        "entry_point": "18021e220",
+        "status": "DOCUMENTED",
+        "completed_sections": [
+          "native_text_rendering_survey",
+          "text_draw_submission_and_render_hook_survey"
+        ],
+        "pending_sections": [
+          "runtime_validation_native_text_overlay"
+        ]
       }
     ]
   },
@@ -282,14 +297,18 @@
       "PlayerAvatarAccess: ServerGameSession/ClientGameSession/PlayerControllers/GameServerBase/GameClientBase/EntityState/TransformComponentState/CharacterControllerComponentState/CharacterStatusComponentState/SessionSingletonComponentState",
       "Globals: s_pGameServerBase, s_pGameClientBase, GameObjectManager::sm_instances, GlobalIDMap",
       "Structs: SIMDTransform, ServerGameSession.Player",
-      "SDK implementation: Hook wrapper (src/SDK/Hook) + ModuleHelper RVA resolution + PlayerAvatar module (src/SDK/Game/Player/PlayerAvatar.h/.cpp)"
+      "SDK implementation: Hook wrapper (src/SDK/Hook) + ModuleHelper RVA resolution + PlayerAvatar module (src/SDK/Game/Player/PlayerAvatar.h/.cpp)",
+      "SDK implementation: ControlSDK global lifecycle + per-module HOOK_REGISTER + TextOverlay (DX11 D2D and DX12 D3D11On12)",
+      "NativeTextRendering investigation",
+      "SDK implementation: NativeTextOverlay experimental (ShapeEngine::render hook, not runtime validated)"
     ],
     "pending_sections": [
       "runtime validation of session/avatar globals",
-      "prefab flow wiring verification"
+      "prefab flow wiring verification",
+      "runtime validation of NativeTextOverlay and TextOverlay DX12 path"
     ]
   },
-  "next_action": "Validar em runtime o hook PlayerAvatar::Initialize (ServerGameSession::serverLoadingComplete), s_pGameServerBase -> ServerGameSession -> avatar e confirmar ligacao de fluxo do teleport.",
+  "next_action": "Validar em runtime o hook PlayerAvatar::Initialize (ServerGameSession::serverLoadingComplete), s_pGameServerBase -> ServerGameSession -> avatar e confirmar ligacao de fluxo do teleport; em seguida validar TextOverlay DX12 e NativeTextOverlay no jogo.",
   "documentation_files": [
     {
       "path": "NetworkRole.md",

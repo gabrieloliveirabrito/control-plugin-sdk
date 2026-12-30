@@ -1,0 +1,102 @@
+{
+  "name": "NativeTextRendering",
+  "type": "investigation",
+  "program": "renderer_rmdwin10_f.dll",
+  "project_path": "/renderer_rmdwin10_f.dll",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_search_functions / ghidra_get_class_info / ghidra_get_function_info / ghidra_get_pseudocode / ghidra_get_disassembly",
+  "findings": [
+    {
+      "name": "rend::Font",
+      "classification": "CONFIRMED",
+      "address": "18021e220",
+      "methods": {
+        "getGlyph": "18021e910",
+        "getVertexData": "18021e920",
+        "getIndexData": "18021e930",
+        "getTexture": "18021e940",
+        "getTextureFormat": "18021e950",
+        "getSDFSize": "18021e960",
+        "getDefaultFont": "18021e970",
+        "getKerningOffset": "18021e9e0"
+      },
+      "notes": "Font exposes SDF size, glyph data, vertex/index data, texture and kerning accessors. getDefaultFont is Font* __cdecl(void) and lazily constructs the default font via DAT_180902d10."
+    },
+    {
+      "name": "rend::ShapeEngine",
+      "classification": "CONFIRMED",
+      "address": "1800fed60",
+      "methods": {
+        "hasInstance": "1800fed60",
+        "getInstance": "1800fed70",
+        "setColor(Vector4*)": "1800fede0",
+        "setColor(Color*)": "1800fee70",
+        "setDrawMode": "1800feec0",
+        "setBlendMode": "1800feef0",
+        "setDepthMode": "1800fef20",
+        "setFilterMode": "1800fef50",
+        "setFont": "1800ff040",
+        "setTextSize": "1800ff070",
+        "setStroke": ["1800ff0b0", "1800ff1f0"],
+        "setDropShadow": "1800ff270",
+        "setAspectRatio": "1800ff2a0",
+        "getColor": "1800ff310",
+        "getDrawMode": "1800ff360",
+        "getBlendMode": "1800ff390",
+        "getFont": "1800ff4b0",
+        "getTextSize": "1800ff4e0",
+        "getAspectRatio": "1800ff540",
+        "getTextLineHeight": "1800ff5a0"
+      },
+      "notes": "ShapeEngine stores per-thread draw state in slices of 0xd0 bytes indexed by r::getCurrentThread(): setColor writes +0x14, setDrawMode +0x18, setBlendMode +0x1c, setFont +0x30, setTextSize +0x38, setAspectRatio +0x4c. Singleton pointer is DAT_180902d20."
+    },
+    {
+      "name": "rend::ShapeEngine::drawText",
+      "classification": "CONFIRMED",
+      "address": "180223110",
+      "overloads": {
+        "char*": "180223110",
+        "wchar_t*": "180223130"
+      },
+      "common_implementation": "1802279a0",
+      "signature": "void __thiscall drawText(ShapeEngine* this, Vector2Template<float>* pos, char const* text, Pivot pivot) [char overload]; RCX=this, RDX=pos, R8=text, R9D=pivot",
+      "notes": "The char wrapper stores pivot as the 5th argument and calls the common implementation with encoding=1; the wchar_t wrapper uses encoding=2. drawText appends glyph vertex/command data to the current thread slice under its SRW lock."
+    },
+    {
+      "name": "rend::ShapeEngine::Pivot",
+      "classification": "CONFIRMED",
+      "address": "1802279a0",
+      "notes": "Pivot switch in common drawText: 3 = TopLeft (x offset 0, y offset 0), 0/1/2 = horizontally centered top/bottom variants, 4/6/8 = right-aligned variants, 5 = bottom-left. Coordinates are viewport-normalized; glyph X offsets are divided by aspect ratio (slice+0x4c), so x spans 0..1 across width and y spans 0..1 across height."
+    },
+    {
+      "name": "rend::ShapeEngine::render",
+      "classification": "CONFIRMED",
+      "address": "180224690",
+      "signature": "void __thiscall render(ShapeEngine* this, DrawMode drawMode) [RCX=this, EDX=drawMode]",
+      "notes": "Called with DrawMode 0, 1 and 2. DrawMode 2 runs the UI pre-pass and is the pass used by rend::ProgressBar::render. Commands queued in any thread slice before render are consumed by that render call; per-command state is copied at enqueue time."
+    },
+    {
+      "name": "rend::ProgressBar::render",
+      "classification": "CONFIRMED",
+      "address": "18021f470",
+      "notes": "Reference native text user. Sets slice fields directly (+0x14 color, +0x30 default font, +0x38 textSize 0x3ca3d70a = 0.02, +0x18 drawMode 2, +0x1c blendMode 3, +0x4c aspectRatio = width/height), positions text with normalized x=0.5, and calls common drawText (1802279a0) with pivot 2/0 and encoding 1."
+    },
+    {
+      "name": "ShapeEngine::getColor ABI",
+      "classification": "CONFIRMED",
+      "address": "1800ff310",
+      "notes": "getColor uses a hidden out-pointer in RDX (RCX=this, RDX=Color* out, returns RAX=out) because g::Color has a non-trivial return ABI. setColor(Color*) takes RCX=this, RDX=Color* and packs bytes B,G,R,A into slice+0x14; setColor(Vector4*) packs the same order from normalized floats."
+    }
+  ],
+  "conclusion": {
+    "classification": "HYPOTHESIS",
+    "summary": "Native text can likely be injected by hooking rend::ShapeEngine::render on DrawMode 2, configuring the thread slice via the public ShapeEngine setters, and calling drawText(char*, Pivot=3/TopLeft) before the original render. The game's own ProgressBar confirms all required setters and values (drawMode=2, blendMode=3, default font, textSize=0.02, normalized coordinates). Runtime validation in the actual game is still required."
+  },
+  "implementation": {
+    "module": "src/SDK/Graphics/NativeTextOverlay.h/.cpp",
+    "api": "ControlSDK::Initialize/Shutdown plus NativeTextOverlay::SetText/SetVisible/SetPosition/SetFontSize/SetColor",
+    "status": "EXPERIMENTAL_NOT_RUNTIME_VALIDATED",
+    "notes": "Optional module: warns and stays disabled if renderer_rmdwin10_f.dll is not loaded or the hook fails, without rolling back other SDK hooks."
+  },
+  "last_updated": "2026-12-30"
+}
