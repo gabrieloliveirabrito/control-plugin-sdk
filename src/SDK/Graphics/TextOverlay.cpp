@@ -71,9 +71,11 @@ namespace
         bool swapChainIsDx12 = false;
         Dx12Backend dx12;
         float textFormatSize = 0.0f;
+        DXGI_FORMAT swapChainFormat = DXGI_FORMAT_UNKNOWN;
         bool unsupportedSwapChainLogged = false;
         bool factoryErrorLogged = false;
         bool dx12BackendErrorLogged = false;
+        bool backendLogged = false;
     };
 
     struct DummySwapChain
@@ -93,6 +95,20 @@ namespace
         UINT,
         DXGI_FORMAT,
         UINT);
+    using Present1Fn = HRESULT(STDMETHODCALLTYPE *)(
+        IDXGISwapChain1 *,
+        UINT,
+        UINT,
+        const DXGI_PRESENT_PARAMETERS *);
+    using ResizeBuffers1Fn = HRESULT(STDMETHODCALLTYPE *)(
+        IDXGISwapChain3 *,
+        UINT,
+        UINT,
+        UINT,
+        DXGI_FORMAT,
+        UINT,
+        const UINT *,
+        IUnknown *const *);
     using ExecuteCommandListsFn = void(STDMETHODCALLTYPE *)(
         ID3D12CommandQueue *,
         UINT,
@@ -105,9 +121,13 @@ namespace
     OverlayRenderer g_renderer;
 
     Hook g_presentHook;
+    Hook g_present1Hook;
     Hook g_resizeBuffersHook;
+    Hook g_resizeBuffers1Hook;
     Hook g_executeCommandListsHook;
     std::atomic<bool> g_hooksInstalled{false};
+    std::atomic<bool> g_presentSeen{false};
+    std::atomic<bool> g_present1Seen{false};
 
     // First direct D3D12 command queue observed in the process. D3D11On12 will
     // share it so overlay rendering is ordered before the game's Present call.
@@ -258,6 +278,8 @@ namespace
         g_renderer.unsupportedSwapChainLogged = false;
         g_renderer.factoryErrorLogged = false;
         g_renderer.dx12BackendErrorLogged = false;
+        g_renderer.backendLogged = false;
+        g_renderer.swapChainFormat = DXGI_FORMAT_UNKNOWN;
     }
 
     bool CreateDx11RenderTarget(IDXGISwapChain *swapChain)
@@ -287,11 +309,15 @@ namespace
             return false;
         }
 
+        DXGI_FORMAT targetFormat = g_renderer.swapChainFormat;
+        if (targetFormat == DXGI_FORMAT_UNKNOWN)
+            targetFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
+
         const D2D1_RENDER_TARGET_PROPERTIES properties =
             D2D1::RenderTargetProperties(
                 D2D1_RENDER_TARGET_TYPE_DEFAULT,
                 D2D1::PixelFormat(
-                    DXGI_FORMAT_B8G8R8A8_UNORM,
+                    targetFormat,
                     D2D1_ALPHA_MODE_PREMULTIPLIED));
 
         const HRESULT targetStatus =
@@ -543,7 +569,7 @@ namespace
 
         D2D1_BITMAP_PROPERTIES1 bitmapProperties{};
         bitmapProperties.pixelFormat = D2D1::PixelFormat(
-            DXGI_FORMAT_UNKNOWN,
+            g_renderer.swapChainFormat,
             D2D1_ALPHA_MODE_PREMULTIPLIED);
         bitmapProperties.dpiX = 96.0f;
         bitmapProperties.dpiY = 96.0f;
@@ -592,6 +618,17 @@ namespace
 
         Logger &logger = GetOverlayLogger();
 
+        DXGI_SWAP_CHAIN_DESC swapChainDescription{};
+        if (SUCCEEDED(swapChain->GetDesc(&swapChainDescription)))
+        {
+            g_renderer.swapChainFormat =
+                swapChainDescription.BufferDesc.Format;
+        }
+        else
+        {
+            g_renderer.swapChainFormat = DXGI_FORMAT_UNKNOWN;
+        }
+
         ID3D12Device *d3d12Device = nullptr;
         const HRESULT d3d12Status = swapChain->GetDevice(
             __uuidof(ID3D12Device),
@@ -606,6 +643,13 @@ namespace
             {
                 g_renderer.swapChain = swapChain;
                 g_renderer.swapChainIsDx12 = true;
+                if (!g_renderer.backendLogged)
+                {
+                    logger.Info(
+                        "Text overlay using Direct3D 12 backend (swap chain format %d)",
+                        static_cast<int>(g_renderer.swapChainFormat));
+                    g_renderer.backendLogged = true;
+                }
                 return true;
             }
         }
@@ -617,6 +661,13 @@ namespace
         {
             g_renderer.swapChain = swapChain;
             g_renderer.swapChainIsDx12 = false;
+            if (!g_renderer.backendLogged)
+            {
+                logger.Info(
+                    "Text overlay using Direct3D 11 backend (swap chain format %d)",
+                    static_cast<int>(g_renderer.swapChainFormat));
+                g_renderer.backendLogged = true;
+            }
             return true;
         }
 
@@ -859,6 +910,12 @@ namespace
         UINT syncInterval,
         UINT flags)
     {
+        if (!g_presentSeen.exchange(true))
+        {
+            GetOverlayLogger().Info(
+                "IDXGISwapChain::Present called (first time)");
+        }
+
         try
         {
             RenderOverlay(swapChain);
@@ -873,6 +930,38 @@ namespace
             return E_FAIL;
 
         return original(swapChain, syncInterval, flags);
+    }
+
+    HRESULT STDMETHODCALLTYPE DetourPresent1(
+        IDXGISwapChain1 *swapChain,
+        UINT syncInterval,
+        UINT presentFlags,
+        const DXGI_PRESENT_PARAMETERS *presentParameters)
+    {
+        if (!g_present1Seen.exchange(true))
+        {
+            GetOverlayLogger().Info(
+                "IDXGISwapChain1::Present1 called (first time)");
+        }
+
+        try
+        {
+            RenderOverlay(static_cast<IDXGISwapChain *>(swapChain));
+        }
+        catch (...)
+        {
+            // Never let overlay failures break the game's Present1 call
+        }
+
+        const Present1Fn original = g_present1Hook.GetOriginal<Present1Fn>();
+        if (original == nullptr)
+            return E_FAIL;
+
+        return original(
+            swapChain,
+            syncInterval,
+            presentFlags,
+            presentParameters);
     }
 
     HRESULT STDMETHODCALLTYPE DetourResizeBuffers(
@@ -899,6 +988,34 @@ namespace
             height,
             newFormat,
             swapChainFlags);
+    }
+
+    HRESULT STDMETHODCALLTYPE DetourResizeBuffers1(
+        IDXGISwapChain3 *swapChain,
+        UINT bufferCount,
+        UINT width,
+        UINT height,
+        DXGI_FORMAT newFormat,
+        UINT swapChainFlags,
+        const UINT *nodeMask,
+        IUnknown *const *presentQueue)
+    {
+        ReleaseRenderTargetResources();
+
+        const ResizeBuffers1Fn original =
+            g_resizeBuffers1Hook.GetOriginal<ResizeBuffers1Fn>();
+        if (original == nullptr)
+            return E_FAIL;
+
+        return original(
+            swapChain,
+            bufferCount,
+            width,
+            height,
+            newFormat,
+            swapChainFlags,
+            nodeMask,
+            presentQueue);
     }
 
     void STDMETHODCALLTYPE DetourExecuteCommandLists(
@@ -1100,11 +1217,15 @@ bool TextOverlay::InstallHooks()
         return false;
     }
 
-    // IDXGISwapChain vtable indices (dxgi.h):
-    // 8  = Present
-    // 13 = ResizeBuffers
+    // IDXGISwapChain vtable indices (dxgi.h / dxgi1_2.h / dxgi1_4.h):
+    // 8  = IDXGISwapChain::Present
+    // 13 = IDXGISwapChain::ResizeBuffers
+    // 22 = IDXGISwapChain1::Present1
+    // 39 = IDXGISwapChain3::ResizeBuffers1
     void *presentAddress = vtable[8];
     void *resizeBuffersAddress = vtable[13];
+    void *present1Address = vtable[22];
+    void *resizeBuffers1Address = vtable[39];
 
     DestroyDummySwapChain(dummy);
 
@@ -1140,6 +1261,19 @@ bool TextOverlay::InstallHooks()
         return false;
     }
 
+    if (!g_present1Hook.CreateAndEnable(
+            present1Address,
+            reinterpret_cast<void *>(&DetourPresent1)))
+    {
+        logger.Error(
+            "Failed to hook IDXGISwapChain1::Present1 at %p: %s",
+            present1Address,
+            g_present1Hook.GetLastStatusString());
+        g_presentHook.Remove();
+        g_executeCommandListsHook.Remove();
+        return false;
+    }
+
     if (!g_resizeBuffersHook.CreateAndEnable(
             resizeBuffersAddress,
             reinterpret_cast<void *>(&DetourResizeBuffers)))
@@ -1148,6 +1282,22 @@ bool TextOverlay::InstallHooks()
             "Failed to hook IDXGISwapChain::ResizeBuffers at %p: %s",
             resizeBuffersAddress,
             g_resizeBuffersHook.GetLastStatusString());
+        g_present1Hook.Remove();
+        g_presentHook.Remove();
+        g_executeCommandListsHook.Remove();
+        return false;
+    }
+
+    if (!g_resizeBuffers1Hook.CreateAndEnable(
+            resizeBuffers1Address,
+            reinterpret_cast<void *>(&DetourResizeBuffers1)))
+    {
+        logger.Error(
+            "Failed to hook IDXGISwapChain3::ResizeBuffers1 at %p: %s",
+            resizeBuffers1Address,
+            g_resizeBuffers1Hook.GetLastStatusString());
+        g_resizeBuffersHook.Remove();
+        g_present1Hook.Remove();
         g_presentHook.Remove();
         g_executeCommandListsHook.Remove();
         return false;
@@ -1161,7 +1311,9 @@ bool TextOverlay::InstallHooks()
 void TextOverlay::RemoveHooks()
 {
     g_presentHook.Remove();
+    g_present1Hook.Remove();
     g_resizeBuffersHook.Remove();
+    g_resizeBuffers1Hook.Remove();
     g_executeCommandListsHook.Remove();
 
     ReleaseAllResources();
@@ -1170,6 +1322,8 @@ void TextOverlay::RemoveHooks()
         g_capturedCommandQueue.exchange(nullptr);
     SafeRelease(captured);
 
+    g_presentSeen.store(false);
+    g_present1Seen.store(false);
     g_hooksInstalled.store(false);
 }
 
