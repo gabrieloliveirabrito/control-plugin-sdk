@@ -39,6 +39,13 @@ namespace
         float alpha = 1.0f;
     };
 
+    struct OverlayConstants
+    {
+        float rect[4];
+        float color[4];
+        float viewport[4];
+    };
+
     struct Dx12Frame
     {
         ID3D12Resource *resource = nullptr;
@@ -80,6 +87,29 @@ namespace
         Dx12Frame frames[kMaxDx12Frames];
     };
 
+    struct Dx11Backend
+    {
+        ID3D11Device *device = nullptr;
+        ID3D11DeviceContext *context = nullptr;
+        ID3D11VertexShader *vertexShader = nullptr;
+        ID3D11PixelShader *pixelShader = nullptr;
+        ID3D11BlendState *blendState = nullptr;
+        ID3D11RasterizerState *rasterizerState = nullptr;
+        ID3D11DepthStencilState *depthStencilState = nullptr;
+        ID3D11SamplerState *samplerState = nullptr;
+        ID3D11Buffer *constantBuffer = nullptr;
+        ID3D11Texture2D *textTexture = nullptr;
+        ID3D11ShaderResourceView *textSrv = nullptr;
+        ID3D11RenderTargetView *rtv = nullptr;
+        UINT textWidth = 0;
+        UINT textHeight = 0;
+        UINT bufferWidth = 0;
+        UINT bufferHeight = 0;
+        std::wstring cachedText;
+        float cachedFontSize = 0.0f;
+        bool textDirty = true;
+    };
+
     struct OverlayRenderer
     {
         ID2D1Factory1 *d2dFactory = nullptr;
@@ -88,12 +118,16 @@ namespace
         ID2D1RenderTarget *dx11Target = nullptr;
         IDXGISwapChain *swapChain = nullptr;
         bool swapChainIsDx12 = false;
+        bool dx11PureActive = false;
         Dx12Backend dx12;
+        Dx11Backend dx11;
         float textFormatSize = 0.0f;
         DXGI_FORMAT swapChainFormat = DXGI_FORMAT_UNKNOWN;
         bool unsupportedSwapChainLogged = false;
         bool factoryErrorLogged = false;
         bool dx12BackendErrorLogged = false;
+        bool dx11BackendErrorLogged = false;
+        bool dx11TargetErrorLogged = false;
         bool backendLogged = false;
         bool frameInfoLogged = false;
         bool drawResultLogged = false;
@@ -418,10 +452,39 @@ namespace
         g_renderer.dx12.format = DXGI_FORMAT_UNKNOWN;
     }
 
+    void ReleaseDx11Backend()
+    {
+        Dx11Backend &backend = g_renderer.dx11;
+        SafeRelease(backend.rtv);
+        SafeRelease(backend.textSrv);
+        SafeRelease(backend.textTexture);
+        SafeRelease(backend.constantBuffer);
+        SafeRelease(backend.samplerState);
+        SafeRelease(backend.depthStencilState);
+        SafeRelease(backend.rasterizerState);
+        SafeRelease(backend.blendState);
+        SafeRelease(backend.pixelShader);
+        SafeRelease(backend.vertexShader);
+        SafeRelease(backend.context);
+        SafeRelease(backend.device);
+        backend.textWidth = 0;
+        backend.textHeight = 0;
+        backend.bufferWidth = 0;
+        backend.bufferHeight = 0;
+        backend.cachedText.clear();
+        backend.cachedFontSize = 0.0f;
+        backend.textDirty = true;
+        g_renderer.dx11PureActive = false;
+    }
+
     void ReleaseRenderTargetResources()
     {
         WaitForDx12Gpu(500);
         SafeRelease(g_renderer.dx11Target);
+        SafeRelease(g_renderer.dx11.rtv);
+        g_renderer.dx11.bufferWidth = 0;
+        g_renderer.dx11.bufferHeight = 0;
+        g_renderer.dx11PureActive = false;
         ReleaseDx12RenderTargets();
         g_renderer.swapChain = nullptr;
         g_renderer.swapChainIsDx12 = false;
@@ -430,6 +493,7 @@ namespace
     void ReleaseAllResources()
     {
         ReleaseRenderTargetResources();
+        ReleaseDx11Backend();
         ReleaseDx12Backend();
         SafeRelease(g_renderer.textFormat);
         SafeRelease(g_renderer.dwriteFactory);
@@ -438,6 +502,8 @@ namespace
         g_renderer.unsupportedSwapChainLogged = false;
         g_renderer.factoryErrorLogged = false;
         g_renderer.dx12BackendErrorLogged = false;
+        g_renderer.dx11BackendErrorLogged = false;
+        g_renderer.dx11TargetErrorLogged = false;
         g_renderer.backendLogged = false;
         g_renderer.frameInfoLogged = false;
         g_renderer.drawResultLogged = false;
@@ -494,9 +560,13 @@ namespace
 
         if (FAILED(targetStatus) || g_renderer.dx11Target == nullptr)
         {
-            logger.Warn(
-                "Failed to create Direct2D render target (HRESULT 0x%08lX)",
-                static_cast<unsigned long>(targetStatus));
+            if (!g_renderer.dx11TargetErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to create Direct2D render target (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(targetStatus));
+                g_renderer.dx11TargetErrorLogged = true;
+            }
             return false;
         }
 
@@ -972,6 +1042,352 @@ namespace
         return true;
     }
 
+    bool CreateDx11PurePipeline(Dx11Backend &backend)
+    {
+        Logger &logger = GetOverlayLogger();
+
+        HMODULE compilerModule = LoadLibraryW(L"d3dcompiler_47.dll");
+        if (compilerModule == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "d3dcompiler_47.dll could not be loaded for Direct3D 11 overlay");
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        D3DCompileProc compile = nullptr;
+        FARPROC compileAddress = GetProcAddress(compilerModule, "D3DCompile");
+        static_assert(
+            sizeof(compile) == sizeof(compileAddress),
+            "function pointer size");
+        std::memcpy(&compile, &compileAddress, sizeof(compile));
+        if (compile == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn("D3DCompile could not be resolved for Direct3D 11 overlay");
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            FreeLibrary(compilerModule);
+            return false;
+        }
+
+        const char *shaderSource = GetOverlayShaderSource();
+        const SIZE_T shaderLength = std::strlen(shaderSource);
+
+        ID3DBlob *vertexBlob = nullptr;
+        ID3DBlob *pixelBlob = nullptr;
+        ID3DBlob *errorBlob = nullptr;
+        HRESULT hr = compile(
+            shaderSource,
+            shaderLength,
+            "ControlOverlayShader",
+            nullptr,
+            nullptr,
+            "VSMain",
+            "vs_4_0",
+            D3DCOMPILE_OPTIMIZATION_LEVEL3,
+            0,
+            &vertexBlob,
+            &errorBlob);
+        if (FAILED(hr) || vertexBlob == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to compile Direct3D 11 overlay vertex shader (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            SafeRelease(errorBlob);
+            SafeRelease(vertexBlob);
+            FreeLibrary(compilerModule);
+            return false;
+        }
+        SafeRelease(errorBlob);
+
+        hr = compile(
+            shaderSource,
+            shaderLength,
+            "ControlOverlayShader",
+            nullptr,
+            nullptr,
+            "PSMain",
+            "ps_4_0",
+            D3DCOMPILE_OPTIMIZATION_LEVEL3,
+            0,
+            &pixelBlob,
+            &errorBlob);
+        if (FAILED(hr) || pixelBlob == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to compile Direct3D 11 overlay pixel shader (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            SafeRelease(errorBlob);
+            SafeRelease(pixelBlob);
+            SafeRelease(vertexBlob);
+            FreeLibrary(compilerModule);
+            return false;
+        }
+        SafeRelease(errorBlob);
+        FreeLibrary(compilerModule);
+
+        hr = backend.device->CreateVertexShader(
+            vertexBlob->GetBufferPointer(),
+            vertexBlob->GetBufferSize(),
+            nullptr,
+            &backend.vertexShader);
+        if (SUCCEEDED(hr))
+        {
+            hr = backend.device->CreatePixelShader(
+                pixelBlob->GetBufferPointer(),
+                pixelBlob->GetBufferSize(),
+                nullptr,
+                &backend.pixelShader);
+        }
+        SafeRelease(vertexBlob);
+        SafeRelease(pixelBlob);
+
+        if (FAILED(hr) ||
+            backend.vertexShader == nullptr ||
+            backend.pixelShader == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to create Direct3D 11 overlay shaders (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        D3D11_BLEND_DESC blendDescription{};
+        blendDescription.AlphaToCoverageEnable = FALSE;
+        blendDescription.IndependentBlendEnable = FALSE;
+        D3D11_RENDER_TARGET_BLEND_DESC &targetBlend =
+            blendDescription.RenderTarget[0];
+        targetBlend.BlendEnable = TRUE;
+        targetBlend.SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        targetBlend.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        targetBlend.BlendOp = D3D11_BLEND_OP_ADD;
+        targetBlend.SrcBlendAlpha = D3D11_BLEND_ONE;
+        targetBlend.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+        targetBlend.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        targetBlend.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        hr = backend.device->CreateBlendState(
+            &blendDescription,
+            &backend.blendState);
+        if (FAILED(hr) || backend.blendState == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to create Direct3D 11 overlay blend state (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        D3D11_RASTERIZER_DESC rasterizerDescription{};
+        rasterizerDescription.FillMode = D3D11_FILL_SOLID;
+        rasterizerDescription.CullMode = D3D11_CULL_NONE;
+        rasterizerDescription.FrontCounterClockwise = FALSE;
+        rasterizerDescription.DepthClipEnable = TRUE;
+        rasterizerDescription.ScissorEnable = FALSE;
+        rasterizerDescription.MultisampleEnable = FALSE;
+        rasterizerDescription.AntialiasedLineEnable = FALSE;
+        hr = backend.device->CreateRasterizerState(
+            &rasterizerDescription,
+            &backend.rasterizerState);
+        if (FAILED(hr) || backend.rasterizerState == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to create Direct3D 11 overlay rasterizer state (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        D3D11_DEPTH_STENCIL_DESC depthDescription{};
+        depthDescription.DepthEnable = FALSE;
+        depthDescription.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+        depthDescription.DepthFunc = D3D11_COMPARISON_ALWAYS;
+        depthDescription.StencilEnable = FALSE;
+        hr = backend.device->CreateDepthStencilState(
+            &depthDescription,
+            &backend.depthStencilState);
+        if (FAILED(hr) || backend.depthStencilState == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to create Direct3D 11 overlay depth-stencil state (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        D3D11_SAMPLER_DESC samplerDescription{};
+        samplerDescription.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
+        samplerDescription.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+        samplerDescription.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+        samplerDescription.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        samplerDescription.ComparisonFunc = D3D11_COMPARISON_NEVER;
+        samplerDescription.MinLOD = 0.0f;
+        samplerDescription.MaxLOD = D3D11_FLOAT32_MAX;
+        hr = backend.device->CreateSamplerState(
+            &samplerDescription,
+            &backend.samplerState);
+        if (FAILED(hr) || backend.samplerState == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to create Direct3D 11 overlay sampler state (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        D3D11_BUFFER_DESC bufferDescription{};
+        bufferDescription.ByteWidth = sizeof(OverlayConstants);
+        bufferDescription.Usage = D3D11_USAGE_DYNAMIC;
+        bufferDescription.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bufferDescription.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        bufferDescription.MiscFlags = 0;
+        bufferDescription.StructureByteStride = 0;
+        hr = backend.device->CreateBuffer(
+            &bufferDescription,
+            nullptr,
+            &backend.constantBuffer);
+        if (FAILED(hr) || backend.constantBuffer == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to create Direct3D 11 overlay constant buffer (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        return true;
+    }
+
+    bool EnsureDx11Backend(
+        ID3D11Device *device,
+        ID3D11DeviceContext *context)
+    {
+        Dx11Backend &backend = g_renderer.dx11;
+        if (backend.device == device &&
+            backend.context == context &&
+            backend.vertexShader != nullptr &&
+            backend.pixelShader != nullptr &&
+            backend.constantBuffer != nullptr)
+        {
+            return true;
+        }
+
+        ReleaseDx11Backend();
+
+        device->AddRef();
+        context->AddRef();
+        backend.device = device;
+        backend.context = context;
+
+        if (!CreateDx11PurePipeline(backend))
+        {
+            ReleaseDx11Backend();
+            return false;
+        }
+
+        return true;
+    }
+
+    bool CreateDx11PureRenderTarget(IDXGISwapChain *swapChain)
+    {
+        Logger &logger = GetOverlayLogger();
+
+        ID3D11Device *device = nullptr;
+        const HRESULT deviceStatus = swapChain->GetDevice(
+            __uuidof(ID3D11Device),
+            reinterpret_cast<void **>(&device));
+        if (FAILED(deviceStatus) || device == nullptr)
+            return false;
+
+        ID3D11DeviceContext *context = nullptr;
+        device->GetImmediateContext(&context);
+        if (context == nullptr)
+        {
+            device->Release();
+            return false;
+        }
+
+        const bool backendReady = EnsureDx11Backend(device, context);
+        context->Release();
+        device->Release();
+        if (!backendReady)
+            return false;
+
+        Dx11Backend &backend = g_renderer.dx11;
+        ID3D11Texture2D *backBuffer = nullptr;
+        const HRESULT bufferStatus = swapChain->GetBuffer(
+            0,
+            __uuidof(ID3D11Texture2D),
+            reinterpret_cast<void **>(&backBuffer));
+        if (FAILED(bufferStatus) || backBuffer == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to get Direct3D 11 back buffer (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(bufferStatus));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        D3D11_TEXTURE2D_DESC bufferDescription{};
+        backBuffer->GetDesc(&bufferDescription);
+        backend.bufferWidth = bufferDescription.Width;
+        backend.bufferHeight = bufferDescription.Height;
+
+        const HRESULT rtvStatus = backend.device->CreateRenderTargetView(
+            backBuffer,
+            nullptr,
+            &backend.rtv);
+        backBuffer->Release();
+        if (FAILED(rtvStatus) || backend.rtv == nullptr)
+        {
+            if (!g_renderer.dx11BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to create Direct3D 11 overlay render target view (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(rtvStatus));
+                g_renderer.dx11BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        g_renderer.dx11PureActive = true;
+        return true;
+    }
+
     bool CreateRenderTarget(IDXGISwapChain *swapChain)
     {
         if (swapChain == nullptr)
@@ -1015,10 +1431,7 @@ namespace
             }
         }
 
-        if (!EnsureFactories())
-            return false;
-
-        if (CreateDx11RenderTarget(swapChain))
+        if (CreateDx11PureRenderTarget(swapChain))
         {
             g_renderer.swapChain = swapChain;
             g_renderer.swapChainIsDx12 = false;
@@ -1032,10 +1445,29 @@ namespace
             return true;
         }
 
+        // Fallback for devices where the pure D3D11 path is unavailable.
+        if (!EnsureFactories())
+            return false;
+
+        if (CreateDx11RenderTarget(swapChain))
+        {
+            g_renderer.swapChain = swapChain;
+            g_renderer.swapChainIsDx12 = false;
+            g_renderer.dx11PureActive = false;
+            if (!g_renderer.backendLogged)
+            {
+                logger.Info(
+                    "Text overlay using Direct2D fallback (swap chain format %d)",
+                    static_cast<int>(g_renderer.swapChainFormat));
+                g_renderer.backendLogged = true;
+            }
+            return true;
+        }
+
         if (!g_renderer.unsupportedSwapChainLogged)
         {
             logger.Warn(
-                "Swap chain is backed by neither Direct3D 11 nor Direct3D 12; overlay skipped");
+                "Swap chain is backed by neither direct Direct3D 11 nor Direct2D; overlay skipped");
             g_renderer.unsupportedSwapChainLogged = true;
         }
         return false;
@@ -1376,6 +1808,336 @@ namespace
         DeleteObject(font);
         DeleteDC(deviceContext);
         return true;
+    }
+
+    bool EnsureDx11TextResources(
+        const std::vector<unsigned char> &pixels,
+        UINT width,
+        UINT height)
+    {
+        Dx11Backend &backend = g_renderer.dx11;
+        Logger &logger = GetOverlayLogger();
+
+        if (backend.textTexture == nullptr ||
+            backend.textSrv == nullptr ||
+            backend.textWidth != width ||
+            backend.textHeight != height)
+        {
+            SafeRelease(backend.textSrv);
+            SafeRelease(backend.textTexture);
+            backend.textWidth = 0;
+            backend.textHeight = 0;
+
+            D3D11_TEXTURE2D_DESC textureDescription{};
+            textureDescription.Width = width;
+            textureDescription.Height = height;
+            textureDescription.MipLevels = 1;
+            textureDescription.ArraySize = 1;
+            textureDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            textureDescription.SampleDesc.Count = 1;
+            textureDescription.Usage = D3D11_USAGE_DEFAULT;
+            textureDescription.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+
+            HRESULT hr = backend.device->CreateTexture2D(
+                &textureDescription,
+                nullptr,
+                &backend.textTexture);
+            if (FAILED(hr) || backend.textTexture == nullptr)
+            {
+                if (!g_renderer.dx11BackendErrorLogged)
+                {
+                    logger.Warn(
+                        "Failed to create Direct3D 11 overlay text texture (HRESULT 0x%08lX)",
+                        static_cast<unsigned long>(hr));
+                    g_renderer.dx11BackendErrorLogged = true;
+                }
+                return false;
+            }
+
+            D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
+            viewDescription.Format = textureDescription.Format;
+            viewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+            viewDescription.Texture2D.MostDetailedMip = 0;
+            viewDescription.Texture2D.MipLevels = 1;
+            hr = backend.device->CreateShaderResourceView(
+                backend.textTexture,
+                &viewDescription,
+                &backend.textSrv);
+            if (FAILED(hr) || backend.textSrv == nullptr)
+            {
+                if (!g_renderer.dx11BackendErrorLogged)
+                {
+                    logger.Warn(
+                        "Failed to create Direct3D 11 overlay text view (HRESULT 0x%08lX)",
+                        static_cast<unsigned long>(hr));
+                    g_renderer.dx11BackendErrorLogged = true;
+                }
+                SafeRelease(backend.textTexture);
+                return false;
+            }
+
+            backend.textWidth = width;
+            backend.textHeight = height;
+        }
+
+        backend.context->UpdateSubresource(
+            backend.textTexture,
+            0,
+            nullptr,
+            pixels.data(),
+            width * 4,
+            0);
+        return true;
+    }
+
+    HRESULT RenderDx11PureOverlay(const OverlayConfig &config)
+    {
+        Dx11Backend &backend = g_renderer.dx11;
+        Logger &logger = GetOverlayLogger();
+
+        if (backend.device == nullptr ||
+            backend.context == nullptr ||
+            backend.rtv == nullptr ||
+            backend.vertexShader == nullptr ||
+            backend.pixelShader == nullptr ||
+            backend.blendState == nullptr ||
+            backend.rasterizerState == nullptr ||
+            backend.depthStencilState == nullptr ||
+            backend.samplerState == nullptr ||
+            backend.constantBuffer == nullptr)
+        {
+            return E_FAIL;
+        }
+
+        if (backend.cachedText != config.text ||
+            backend.cachedFontSize != config.fontSize)
+        {
+            backend.cachedText = config.text;
+            backend.cachedFontSize = config.fontSize;
+            backend.textDirty = true;
+        }
+
+        if (backend.textDirty)
+        {
+            std::vector<unsigned char> pixels;
+            UINT width = 0;
+            UINT height = 0;
+            std::wstring faceName;
+            if (!RenderOverlayTextBitmap(
+                    config.text,
+                    config.fontSize,
+                    pixels,
+                    width,
+                    height,
+                    faceName))
+            {
+                if (!g_renderer.drawErrorLogged)
+                {
+                    logger.Warn("Failed to rasterize overlay text with GDI");
+                    g_renderer.drawErrorLogged = true;
+                }
+                return E_FAIL;
+            }
+
+            if (!EnsureDx11TextResources(pixels, width, height))
+                return E_FAIL;
+
+            if (!g_renderer.fontLogged)
+            {
+                const std::string faceUtf8 = WideToUtf8(faceName.c_str());
+                logger.Info(
+                    "DX11 overlay text uses font '%s' at %.1fpx, bitmap %ux%u",
+                    faceUtf8.c_str(),
+                    config.fontSize,
+                    static_cast<unsigned int>(width),
+                    static_cast<unsigned int>(height));
+                g_renderer.fontLogged = true;
+            }
+
+            backend.textDirty = false;
+        }
+
+        if (!g_renderer.frameInfoLogged)
+        {
+            logger.Info(
+                "DX11 overlay back buffer %ux%u, text %ux%u",
+                static_cast<unsigned int>(backend.bufferWidth),
+                static_cast<unsigned int>(backend.bufferHeight),
+                static_cast<unsigned int>(backend.textWidth),
+                static_cast<unsigned int>(backend.textHeight));
+            g_renderer.frameInfoLogged = true;
+        }
+
+        OverlayConstants constants{};
+        constants.rect[0] = config.x;
+        constants.rect[1] = config.y;
+        constants.rect[2] = static_cast<float>(backend.textWidth);
+        constants.rect[3] = static_cast<float>(backend.textHeight);
+        constants.color[0] = config.red;
+        constants.color[1] = config.green;
+        constants.color[2] = config.blue;
+        constants.color[3] = config.alpha;
+        constants.viewport[0] = static_cast<float>(backend.bufferWidth);
+        constants.viewport[1] = static_cast<float>(backend.bufferHeight);
+
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        HRESULT hr = backend.context->Map(
+            backend.constantBuffer,
+            0,
+            D3D11_MAP_WRITE_DISCARD,
+            0,
+            &mapped);
+        if (FAILED(hr) || mapped.pData == nullptr)
+            return FAILED(hr) ? hr : E_FAIL;
+        std::memcpy(mapped.pData, &constants, sizeof(constants));
+        backend.context->Unmap(backend.constantBuffer, 0);
+
+        ID3D11DeviceContext *context = backend.context;
+
+        ID3D11RenderTargetView *savedRtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+        ID3D11DepthStencilView *savedDsv = nullptr;
+        context->OMGetRenderTargets(
+            D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
+            savedRtvs,
+            &savedDsv);
+
+        ID3D11BlendState *savedBlend = nullptr;
+        FLOAT savedBlendFactor[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+        UINT savedSampleMask = 0xFFFFFFFFu;
+        context->OMGetBlendState(&savedBlend, savedBlendFactor, &savedSampleMask);
+
+        ID3D11DepthStencilState *savedDepthStencil = nullptr;
+        UINT savedStencilRef = 0;
+        context->OMGetDepthStencilState(&savedDepthStencil, &savedStencilRef);
+
+        ID3D11RasterizerState *savedRasterizer = nullptr;
+        context->RSGetState(&savedRasterizer);
+
+        UINT viewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+        D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
+        context->RSGetViewports(&viewportCount, savedViewports);
+
+        UINT scissorCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+        D3D11_RECT savedScissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
+        context->RSGetScissorRects(&scissorCount, savedScissors);
+
+        ID3D11InputLayout *savedInputLayout = nullptr;
+        context->IAGetInputLayout(&savedInputLayout);
+
+        D3D11_PRIMITIVE_TOPOLOGY savedTopology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+        context->IAGetPrimitiveTopology(&savedTopology);
+
+        ID3D11VertexShader *savedVertexShader = nullptr;
+        context->VSGetShader(&savedVertexShader, nullptr, nullptr);
+
+        ID3D11PixelShader *savedPixelShader = nullptr;
+        context->PSGetShader(&savedPixelShader, nullptr, nullptr);
+
+        ID3D11GeometryShader *savedGeometryShader = nullptr;
+        context->GSGetShader(&savedGeometryShader, nullptr, nullptr);
+
+        ID3D11HullShader *savedHullShader = nullptr;
+        context->HSGetShader(&savedHullShader, nullptr, nullptr);
+
+        ID3D11DomainShader *savedDomainShader = nullptr;
+        context->DSGetShader(&savedDomainShader, nullptr, nullptr);
+
+        ID3D11ComputeShader *savedComputeShader = nullptr;
+        context->CSGetShader(&savedComputeShader, nullptr, nullptr);
+
+        ID3D11ShaderResourceView *savedSrv = nullptr;
+        context->PSGetShaderResources(0, 1, &savedSrv);
+
+        ID3D11SamplerState *savedSampler = nullptr;
+        context->PSGetSamplers(0, 1, &savedSampler);
+
+        ID3D11Buffer *savedVsConstantBuffer = nullptr;
+        context->VSGetConstantBuffers(0, 1, &savedVsConstantBuffer);
+
+        ID3D11Buffer *savedPsConstantBuffer = nullptr;
+        context->PSGetConstantBuffers(0, 1, &savedPsConstantBuffer);
+
+        ID3D11RenderTargetView *overlayRtv = backend.rtv;
+        context->OMSetRenderTargets(1, &overlayRtv, nullptr);
+        context->OMSetBlendState(backend.blendState, nullptr, 0xFFFFFFFFu);
+        context->OMSetDepthStencilState(backend.depthStencilState, 0);
+        context->RSSetState(backend.rasterizerState);
+
+        D3D11_VIEWPORT viewport{};
+        viewport.TopLeftX = 0.0f;
+        viewport.TopLeftY = 0.0f;
+        viewport.Width = static_cast<float>(backend.bufferWidth);
+        viewport.Height = static_cast<float>(backend.bufferHeight);
+        viewport.MinDepth = 0.0f;
+        viewport.MaxDepth = 1.0f;
+        context->RSSetViewports(1, &viewport);
+
+        context->IASetInputLayout(nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(backend.vertexShader, nullptr, 0);
+        context->PSSetShader(backend.pixelShader, nullptr, 0);
+        context->GSSetShader(nullptr, nullptr, 0);
+        context->HSSetShader(nullptr, nullptr, 0);
+        context->DSSetShader(nullptr, nullptr, 0);
+        context->CSSetShader(nullptr, nullptr, 0);
+
+        ID3D11ShaderResourceView *overlaySrv = backend.textSrv;
+        context->PSSetShaderResources(0, 1, &overlaySrv);
+        ID3D11SamplerState *overlaySampler = backend.samplerState;
+        context->PSSetSamplers(0, 1, &overlaySampler);
+        ID3D11Buffer *overlayConstantBuffer = backend.constantBuffer;
+        context->VSSetConstantBuffers(0, 1, &overlayConstantBuffer);
+        context->PSSetConstantBuffers(0, 1, &overlayConstantBuffer);
+
+        context->Draw(6, 0);
+
+        context->OMSetRenderTargets(
+            D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
+            savedRtvs,
+            savedDsv);
+        context->OMSetBlendState(savedBlend, savedBlendFactor, savedSampleMask);
+        context->OMSetDepthStencilState(savedDepthStencil, savedStencilRef);
+        context->RSSetState(savedRasterizer);
+        context->RSSetViewports(viewportCount, savedViewports);
+        context->RSSetScissorRects(scissorCount, savedScissors);
+        context->IASetInputLayout(savedInputLayout);
+        context->IASetPrimitiveTopology(savedTopology);
+        context->VSSetShader(savedVertexShader, nullptr, 0);
+        context->PSSetShader(savedPixelShader, nullptr, 0);
+        context->GSSetShader(savedGeometryShader, nullptr, 0);
+        context->HSSetShader(savedHullShader, nullptr, 0);
+        context->DSSetShader(savedDomainShader, nullptr, 0);
+        context->CSSetShader(savedComputeShader, nullptr, 0);
+        context->PSSetShaderResources(0, 1, &savedSrv);
+        context->PSSetSamplers(0, 1, &savedSampler);
+        context->VSSetConstantBuffers(0, 1, &savedVsConstantBuffer);
+        context->PSSetConstantBuffers(0, 1, &savedPsConstantBuffer);
+
+        for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i)
+            SafeRelease(savedRtvs[i]);
+        SafeRelease(savedDsv);
+        SafeRelease(savedBlend);
+        SafeRelease(savedDepthStencil);
+        SafeRelease(savedRasterizer);
+        SafeRelease(savedInputLayout);
+        SafeRelease(savedVertexShader);
+        SafeRelease(savedPixelShader);
+        SafeRelease(savedGeometryShader);
+        SafeRelease(savedHullShader);
+        SafeRelease(savedDomainShader);
+        SafeRelease(savedComputeShader);
+        SafeRelease(savedSrv);
+        SafeRelease(savedSampler);
+        SafeRelease(savedVsConstantBuffer);
+        SafeRelease(savedPsConstantBuffer);
+
+        if (!g_renderer.drawResultLogged)
+        {
+            logger.Info("DX11 overlay first draw submitted");
+            g_renderer.drawResultLogged = true;
+        }
+
+        return S_OK;
     }
 
     bool EnsureDx12TextResources(
@@ -1769,12 +2531,6 @@ namespace
         commandList->SetDescriptorHeaps(1, heaps);
         commandList->SetGraphicsRootDescriptorTable(1, backend.srvGpuHandle);
 
-        struct OverlayConstants
-        {
-            float rect[4];
-            float color[4];
-            float viewport[4];
-        };
         OverlayConstants constants{};
         constants.rect[0] = config.x;
         constants.rect[1] = config.y;
@@ -1871,11 +2627,26 @@ namespace
         if (!config.visible || config.text.empty())
             return;
 
-        if (g_renderer.swapChain != swapChain ||
-            (g_renderer.swapChainIsDx12
-                 ? g_renderer.dx12.pipelineState == nullptr ||
-                       g_renderer.dx12.commandList == nullptr
-                 : g_renderer.dx11Target == nullptr))
+        bool needsTarget = g_renderer.swapChain != swapChain;
+        if (!needsTarget)
+        {
+            if (g_renderer.swapChainIsDx12)
+            {
+                needsTarget =
+                    g_renderer.dx12.pipelineState == nullptr ||
+                    g_renderer.dx12.commandList == nullptr;
+            }
+            else if (g_renderer.dx11PureActive)
+            {
+                needsTarget = g_renderer.dx11.rtv == nullptr;
+            }
+            else
+            {
+                needsTarget = g_renderer.dx11Target == nullptr;
+            }
+        }
+
+        if (needsTarget)
         {
             ReleaseRenderTargetResources();
             if (!CreateRenderTarget(swapChain))
@@ -1886,6 +2657,10 @@ namespace
         if (g_renderer.swapChainIsDx12)
         {
             drawStatus = RenderDx12Overlay(swapChain, config);
+        }
+        else if (g_renderer.dx11PureActive)
+        {
+            drawStatus = RenderDx11PureOverlay(config);
         }
         else
         {
