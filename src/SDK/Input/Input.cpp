@@ -1,6 +1,7 @@
 #include "SDK/Input/Input.h"
 
 #include <atomic>
+#include <map>
 #include <mutex>
 
 namespace
@@ -17,6 +18,10 @@ namespace
     std::mutex g_mousePositionMutex;
     bool g_hasPreviousPosition = false;
     POINT g_previousPosition{};
+
+    std::mutex g_comboStateMutex;
+    std::map<KeyCombo, bool> g_comboPressedState;
+    std::map<KeyCombo, bool> g_comboReleasedState;
 
     bool IsVirtualKeyValid(int virtualKey)
     {
@@ -58,6 +63,39 @@ namespace
             currentDown,
             std::memory_order_acq_rel);
         return !currentDown && wasDown;
+    }
+
+    bool ReadKeyComboDown(const KeyCombo &combo)
+    {
+        if (combo.IsEmpty())
+            return false;
+
+        for (int virtualKey = kMinVirtualKey;
+             virtualKey <= kMaxVirtualKey;
+             ++virtualKey)
+        {
+            if (!combo.Contains(static_cast<Key>(virtualKey)))
+                continue;
+
+            if (!ReadVirtualKeyDown(virtualKey))
+                return false;
+        }
+        return true;
+    }
+
+    bool ReadComboEdge(
+        std::map<KeyCombo, bool> &states,
+        const KeyCombo &combo,
+        bool currentDown,
+        bool pressedEdge)
+    {
+        std::lock_guard<std::mutex> lock(g_comboStateMutex);
+        bool &wasDown = states[combo];
+        const bool result = pressedEdge
+            ? (currentDown && !wasDown)
+            : (!currentDown && wasDown);
+        wasDown = currentDown;
+        return result;
     }
 }
 
@@ -123,6 +161,68 @@ bool Keyboard::IsKeyReleased(Key key)
     }
 }
 
+bool Keyboard::IsKeyDown(const KeyCombo &combo)
+{
+    try
+    {
+        return ReadKeyComboDown(combo);
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+bool Keyboard::IsKeyUp(const KeyCombo &combo)
+{
+    try
+    {
+        return !ReadKeyComboDown(combo);
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+bool Keyboard::IsKeyPressed(const KeyCombo &combo)
+{
+    try
+    {
+        if (combo.IsEmpty())
+            return false;
+
+        return ReadComboEdge(
+            g_comboPressedState,
+            combo,
+            ReadKeyComboDown(combo),
+            true);
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+bool Keyboard::IsKeyReleased(const KeyCombo &combo)
+{
+    try
+    {
+        if (combo.IsEmpty())
+            return false;
+
+        return ReadComboEdge(
+            g_comboReleasedState,
+            combo,
+            ReadKeyComboDown(combo),
+            false);
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
 bool Keyboard::IsAnyKeyDown()
 {
     try
@@ -149,6 +249,10 @@ void Keyboard::Reset()
         g_keyPressedState[i].store(false, std::memory_order_release);
         g_keyReleasedState[i].store(false, std::memory_order_release);
     }
+
+    std::lock_guard<std::mutex> lock(g_comboStateMutex);
+    g_comboPressedState.clear();
+    g_comboReleasedState.clear();
 }
 
 bool Mouse::IsButtonDown(MouseButton button)

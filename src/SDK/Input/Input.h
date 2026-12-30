@@ -3,6 +3,9 @@
 
 #include <windows.h>
 
+#include <cstddef>
+#include <cstdint>
+
 /**
  * Virtual key codes usable with Keyboard.
  * Values match the Win32 VK_* constants.
@@ -16,6 +19,7 @@ enum class Key : int
     Enter = VK_RETURN,
     Shift = VK_SHIFT,
     Control = VK_CONTROL,
+    Ctrl = VK_CONTROL,
     Alt = VK_MENU,
     Pause = VK_PAUSE,
     CapsLock = VK_CAPITAL,
@@ -126,6 +130,8 @@ enum class Key : int
     RightControl = VK_RCONTROL,
     LeftAlt = VK_LMENU,
     RightAlt = VK_RMENU,
+    LeftWindows = VK_LWIN,
+    RightWindows = VK_RWIN,
 
     Semicolon = VK_OEM_1,
     Plus = VK_OEM_PLUS,
@@ -141,6 +147,90 @@ enum class Key : int
     Oem8 = VK_OEM_8,
     Oem102 = VK_OEM_102,
 };
+
+/**
+ * Set of keys that can be combined with operator|, e.g.
+ * (Key::Ctrl | Key::F8) or (Key::Ctrl | Key::Shift | Key::F8).
+ * Move/Release API calls that take a single Key are also available for combos.
+ */
+class KeyCombo
+{
+public:
+    constexpr KeyCombo() : words_{0, 0, 0, 0} {}
+
+    constexpr explicit KeyCombo(Key key) : words_{0, 0, 0, 0}
+    {
+        Add(key);
+    }
+
+    constexpr KeyCombo operator|(Key key) const
+    {
+        KeyCombo result = *this;
+        result.Add(key);
+        return result;
+    }
+
+    constexpr KeyCombo operator|(const KeyCombo &other) const
+    {
+        KeyCombo result;
+        for (int i = 0; i < 4; ++i)
+            result.words_[i] = words_[i] | other.words_[i];
+        return result;
+    }
+
+    constexpr bool Contains(Key key) const
+    {
+        const int value = static_cast<int>(key);
+        if (value <= 0 || value > 0xFE)
+            return false;
+        return (words_[value / 64] &
+                (static_cast<std::uint64_t>(1) << (value % 64))) != 0;
+    }
+
+    constexpr bool IsEmpty() const
+    {
+        return (words_[0] | words_[1] | words_[2] | words_[3]) == 0;
+    }
+
+    constexpr bool operator==(const KeyCombo &other) const
+    {
+        return words_[0] == other.words_[0] &&
+               words_[1] == other.words_[1] &&
+               words_[2] == other.words_[2] &&
+               words_[3] == other.words_[3];
+    }
+
+    constexpr bool operator!=(const KeyCombo &other) const
+    {
+        return !(*this == other);
+    }
+
+    constexpr bool operator<(const KeyCombo &other) const
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            if (words_[i] != other.words_[i])
+                return words_[i] < other.words_[i];
+        }
+        return false;
+    }
+
+private:
+    std::uint64_t words_[4];
+
+    constexpr void Add(Key key)
+    {
+        const int value = static_cast<int>(key);
+        if (value <= 0 || value > 0xFE)
+            return;
+        words_[value / 64] |= static_cast<std::uint64_t>(1) << (value % 64);
+    }
+};
+
+constexpr KeyCombo operator|(Key left, Key right)
+{
+    return KeyCombo(left) | right;
+}
 
 /**
  * Mouse buttons usable with Mouse.
@@ -176,7 +266,15 @@ public:
     /** True if any keyboard key is currently down. */
     static bool IsAnyKeyDown();
 
-    /** Resets the edge-detection state for every key. */
+    /** True when every key in the combo is currently down. */
+    static bool IsKeyDown(const KeyCombo &combo);
+    static bool IsKeyUp(const KeyCombo &combo);
+
+    /** True only when the combo transitions from not-all-down to all-down. */
+    static bool IsKeyPressed(const KeyCombo &combo);
+    static bool IsKeyReleased(const KeyCombo &combo);
+
+    /** Resets the edge-detection state for every key and combo. */
     static void Reset();
 };
 
