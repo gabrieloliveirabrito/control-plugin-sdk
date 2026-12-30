@@ -1,0 +1,16 @@
+{
+  "class": "CharacterStatusComponentState",
+  "fields": [
+    {
+      "offset": "+0x60",
+      "type": "pointer",
+      "description": "velocity source pointer"
+    },
+    {
+      "offset": "+0x70",
+      "type": "pointer",
+      "description": "position source pointer (+0x10 / +0x18)"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

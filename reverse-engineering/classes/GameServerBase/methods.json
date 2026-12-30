@@ -1,0 +1,26 @@
+{
+  "class": "GameServerBase",
+  "methods": [
+    {
+      "name": "GameServerBase",
+      "address": "180135b90",
+      "description": "constructor"
+    },
+    {
+      "name": "create",
+      "address": "180135c40",
+      "description": "virtual void (StateMachineDefinition const&)"
+    },
+    {
+      "name": "destroy",
+      "address": "180135c50",
+      "description": "virtual void ()"
+    },
+    {
+      "name": "getGameSession",
+      "address": "180135d20",
+      "description": "ServerGameSession* (); returns *(ServerGameSession**)(this+0xe8)"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

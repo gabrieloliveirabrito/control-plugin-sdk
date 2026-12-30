@@ -1,0 +1,31 @@
+{
+  "class": "ClientPlayerController",
+  "methods": [
+    {
+      "name": "getAvatarObject",
+      "address": "1801119f0",
+      "description": "EntityState* (); same lookup as ServerPlayerController::getAvatarObject using GlobalID at +0x60"
+    },
+    {
+      "name": "requestAvatarObject",
+      "address": "180111950",
+      "description": "void (GameObjectState const&)"
+    },
+    {
+      "name": "requestClearAvatarObject",
+      "address": "1801119e0",
+      "description": "void ()"
+    },
+    {
+      "name": "avatarObjectSet",
+      "address": "180111ab0",
+      "description": "void (GlobalID const&, bool)"
+    },
+    {
+      "name": "avatarObjectCleared",
+      "address": "180111cd0",
+      "description": "void (GlobalID const&)"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

@@ -1,0 +1,16 @@
+{
+  "class": "CharacterControllerComponentState",
+  "fields": [
+    {
+      "offset": "+0x1e0..0x21c",
+      "type": "SIMDTransform",
+      "description": "current physical/interpolated transform (quat +0x1e0..0x1ec, pos +0x1f0..0x1fc)"
+    },
+    {
+      "offset": "+0x220",
+      "type": "bool",
+      "description": "keyframed flag (set by setKeyframed)"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

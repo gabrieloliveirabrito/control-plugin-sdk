@@ -1,0 +1,487 @@
+#include "SDK/Game/Player/PlayerAvatar.h"
+
+#include "SDK/Core/Logger.h"
+#include "SDK/Dumper/MemoryDumper.h"
+#include "SDK/Helper/ModuleHelper.h"
+#include "SDK/Hook/Hook.h"
+
+#include <atomic>
+#include <cmath>
+#include <cstring>
+
+namespace
+{
+    constexpr const char *kCoreGameModule = "coregame_rmdwin10_f.dll";
+
+    // RVAs relative to the coregame_rmdwin10_f.dll image base (0x180000000 in Ghidra)
+    constexpr std::uintptr_t kGameServerBaseRva = 0x89D798;          // coregame::GameHelper::s_pGameServerBase
+    constexpr std::uintptr_t kServerLoadingCompleteRva = 0x19BB20;   // ServerGameSession::serverLoadingComplete
+    constexpr std::uintptr_t kSinglePlayerAvatarRva = 0x19BD50;      // ServerGameSession::getSinglePlayerAvatarObject
+    constexpr std::uintptr_t kPlayerAvatarObjectRva = 0x1A28C0;      // ServerPlayerController::getAvatarObject
+    constexpr std::uintptr_t kTransformTypeIdRva = 0x1BD0E0;         // TransformComponentState::getTypeIDStatic
+    constexpr std::uintptr_t kGetComponentByTypeIdGotRva = 0x5B4CC0; // GOT slot for GameObjectState::getComponentByTypeId
+    constexpr std::uintptr_t kTeleportRva = 0x1BE560;                // TransformComponentState::teleport
+    constexpr std::uintptr_t kHandleTeleportRva = 0x1BDAA0;          // TransformComponentState::handleTeleport
+
+    // Confirmed object offsets
+    constexpr std::uintptr_t kServerBaseSessionOffset = 0xE8;   // GameServerBase + 0xE8 -> ServerGameSession*
+    constexpr std::uintptr_t kSessionPlayersOffset = 0x670;     // ServerGameSession + 0x670 -> Player array
+    constexpr std::uintptr_t kSessionPlayerCountOffset = 0x678; // ServerGameSession + 0x678 -> player count
+    constexpr std::size_t kPlayerEntryStride = 0x78;
+    constexpr std::uintptr_t kPlayerEntryControllerOffset = 0x08; // ServerPlayerController*
+
+    // TransformComponentState offsets
+    constexpr std::uintptr_t kLocalRotationOffset = 0x60;
+    constexpr std::uintptr_t kLocalPositionOffset = 0x70;
+    constexpr std::uintptr_t kWorldRotationOffset = 0xC0;
+    constexpr std::uintptr_t kWorldPositionOffset = 0xD0;
+
+    Hook s_loadingCompleteHook;
+    std::atomic<void *> s_cachedSession{nullptr};
+    std::atomic<bool> s_initialized{false};
+    std::atomic<bool> s_missingModuleLogged{false};
+
+    Logger &GetPlayerLogger()
+    {
+        static Logger logger("PlayerAvatar");
+        return logger;
+    }
+
+    template <typename T>
+    bool ReadValue(std::uintptr_t address, T &outValue)
+    {
+        if (address == 0)
+            return false;
+
+        const void *pointer = reinterpret_cast<const void *>(address);
+        if (!MemoryDumper::IsReadable(pointer, sizeof(T)))
+            return false;
+
+        std::memcpy(&outValue, pointer, sizeof(T));
+        return true;
+    }
+
+    std::uintptr_t ResolveCoreGameAddress(std::uintptr_t rva)
+    {
+        void *base = ModuleHelper::GetModuleBase(kCoreGameModule);
+        if (base == nullptr)
+        {
+            if (!s_missingModuleLogged.exchange(true))
+            {
+                GetPlayerLogger().Warn(
+                    "Module %s is not loaded; avatar access is unavailable",
+                    kCoreGameModule);
+            }
+            return 0;
+        }
+
+        return reinterpret_cast<std::uintptr_t>(base) + rva;
+    }
+
+    bool ReadTransformFromComponent(
+        void *transformComponent,
+        std::uintptr_t rotationOffset,
+        std::uintptr_t positionOffset,
+        SIMDTransform &outTransform)
+    {
+        if (transformComponent == nullptr)
+            return false;
+
+        const std::uintptr_t base =
+            reinterpret_cast<std::uintptr_t>(transformComponent);
+
+        float rotation[4]{};
+        float position[4]{};
+
+        if (!ReadValue(base + rotationOffset, rotation))
+            return false;
+
+        if (!ReadValue(base + positionOffset, position))
+            return false;
+
+        outTransform.qx = rotation[0];
+        outTransform.qy = rotation[1];
+        outTransform.qz = rotation[2];
+        outTransform.qw = rotation[3];
+
+        outTransform.px = position[0];
+        outTransform.py = position[1];
+        outTransform.pz = position[2];
+        outTransform.pw = position[3];
+
+        return true;
+    }
+
+    bool IsFiniteTransform(const SIMDTransform &transform)
+    {
+        return std::isfinite(transform.qx) &&
+               std::isfinite(transform.qy) &&
+               std::isfinite(transform.qz) &&
+               std::isfinite(transform.qw) &&
+               std::isfinite(transform.px) &&
+               std::isfinite(transform.py) &&
+               std::isfinite(transform.pz) &&
+               std::isfinite(transform.pw);
+    }
+}
+
+bool PlayerAvatar::Initialize()
+{
+    if (s_initialized.load())
+        return true;
+
+    Logger &logger = GetPlayerLogger();
+
+    if (!Hook::Initialize())
+    {
+        logger.Error("Failed to initialize MinHook for PlayerAvatar");
+        return false;
+    }
+
+    void *target = reinterpret_cast<void *>(ResolveCoreGameAddress(kServerLoadingCompleteRva));
+    if (target == nullptr)
+    {
+        logger.Error("Failed to resolve ServerGameSession::serverLoadingComplete");
+        Hook::Uninitialize();
+        return false;
+    }
+
+    if (!s_loadingCompleteHook.CreateAndEnable(
+            target,
+            reinterpret_cast<void *>(&PlayerAvatar::Detour_ServerLoadingComplete)))
+    {
+        logger.Error(
+            "Failed to hook ServerGameSession::serverLoadingComplete at %p: %s",
+            target,
+            s_loadingCompleteHook.GetLastStatusString());
+        Hook::Uninitialize();
+        return false;
+    }
+
+    s_initialized.store(true);
+    logger.Info(
+        "PlayerAvatar initialized; serverLoadingComplete hooked at %p",
+        target);
+    return true;
+}
+
+void PlayerAvatar::Shutdown()
+{
+    if (!s_initialized.exchange(false))
+        return;
+
+    s_loadingCompleteHook.Remove();
+    s_cachedSession.store(nullptr);
+    Hook::Uninitialize();
+    GetPlayerLogger().Info("PlayerAvatar shut down");
+}
+
+bool PlayerAvatar::IsInitialized()
+{
+    return s_initialized.load();
+}
+
+void* PlayerAvatar::GetServerGameSession()
+{
+    const std::uintptr_t globalAddress =
+        ResolveCoreGameAddress(kGameServerBaseRva);
+
+    if (globalAddress != 0)
+    {
+        void *serverBase = nullptr;
+        if (ReadValue(globalAddress, serverBase) && serverBase != nullptr)
+        {
+            void *session = nullptr;
+            const std::uintptr_t sessionSlot =
+                reinterpret_cast<std::uintptr_t>(serverBase) +
+                kServerBaseSessionOffset;
+
+            if (ReadValue(sessionSlot, session) && session != nullptr)
+                return session;
+        }
+    }
+
+    void *cached = s_cachedSession.load();
+    if (cached != nullptr)
+        return cached;
+
+    return nullptr;
+}
+
+void* PlayerAvatar::GetAvatarEntity()
+{
+    void *session = GetServerGameSession();
+    if (session == nullptr)
+        return nullptr;
+
+    void *functionAddress =
+        reinterpret_cast<void *>(ResolveCoreGameAddress(kSinglePlayerAvatarRva));
+
+    if (functionAddress != nullptr &&
+        MemoryDumper::IsReadable(functionAddress, 1))
+    {
+        using GetSinglePlayerAvatarFn = void *(*)(void *);
+        const auto getSinglePlayerAvatar =
+            reinterpret_cast<GetSinglePlayerAvatarFn>(functionAddress);
+
+        void *entity = getSinglePlayerAvatar(session);
+        if (entity != nullptr)
+            return entity;
+    }
+
+    // Fallback: iterate the player array and resolve the controller avatar directly
+    const std::uintptr_t sessionAddress =
+        reinterpret_cast<std::uintptr_t>(session);
+
+    int playerCount = 0;
+    if (!ReadValue(sessionAddress + kSessionPlayerCountOffset, playerCount) ||
+        playerCount <= 0)
+    {
+        return nullptr;
+    }
+
+    void *players = nullptr;
+    if (!ReadValue(sessionAddress + kSessionPlayersOffset, players) ||
+        players == nullptr)
+    {
+        return nullptr;
+    }
+
+    void *controllerAvatarAddress =
+        reinterpret_cast<void *>(ResolveCoreGameAddress(kPlayerAvatarObjectRva));
+
+    if (controllerAvatarAddress == nullptr ||
+        !MemoryDumper::IsReadable(controllerAvatarAddress, 1))
+    {
+        return nullptr;
+    }
+
+    using GetAvatarObjectFn = void *(*)(void *);
+    const auto getAvatarObject =
+        reinterpret_cast<GetAvatarObjectFn>(controllerAvatarAddress);
+
+    const std::uintptr_t playersAddress =
+        reinterpret_cast<std::uintptr_t>(players);
+
+    for (int index = 0; index < playerCount; ++index)
+    {
+        const std::uintptr_t entry =
+            playersAddress + static_cast<std::uintptr_t>(index) * kPlayerEntryStride;
+
+        void *controller = nullptr;
+        if (!ReadValue(entry + kPlayerEntryControllerOffset, controller) ||
+            controller == nullptr)
+        {
+            continue;
+        }
+
+        void *entity = getAvatarObject(controller);
+        if (entity != nullptr)
+            return entity;
+    }
+
+    return nullptr;
+}
+
+void* PlayerAvatar::GetTransformComponent()
+{
+    void *entity = GetAvatarEntity();
+    if (entity == nullptr)
+        return nullptr;
+
+    void *typeIdFunctionAddress =
+        reinterpret_cast<void *>(ResolveCoreGameAddress(kTransformTypeIdRva));
+
+    if (typeIdFunctionAddress == nullptr ||
+        !MemoryDumper::IsReadable(typeIdFunctionAddress, 1))
+    {
+        return nullptr;
+    }
+
+    using GetTypeIdFn = std::uint32_t (*)();
+    const auto getTypeId =
+        reinterpret_cast<GetTypeIdFn>(typeIdFunctionAddress);
+
+    const std::uint32_t transformTypeId = getTypeId();
+
+    const std::uintptr_t gotSlotAddress =
+        ResolveCoreGameAddress(kGetComponentByTypeIdGotRva);
+
+    if (gotSlotAddress == 0)
+        return nullptr;
+
+    void *getComponentFunction = nullptr;
+    if (!ReadValue(gotSlotAddress, getComponentFunction) ||
+        getComponentFunction == nullptr ||
+        !MemoryDumper::IsReadable(getComponentFunction, 1))
+    {
+        return nullptr;
+    }
+
+    using GetComponentByTypeIdFn = void *(*)(void *, std::uint32_t);
+    const auto getComponentByTypeId =
+        reinterpret_cast<GetComponentByTypeIdFn>(getComponentFunction);
+
+    return getComponentByTypeId(entity, transformTypeId);
+}
+
+bool PlayerAvatar::GetWorldTransform(SIMDTransform &outTransform)
+{
+    void *transform = GetTransformComponent();
+    return ReadTransformFromComponent(
+        transform,
+        kWorldRotationOffset,
+        kWorldPositionOffset,
+        outTransform);
+}
+
+bool PlayerAvatar::GetLocalTransform(SIMDTransform &outTransform)
+{
+    void *transform = GetTransformComponent();
+    return ReadTransformFromComponent(
+        transform,
+        kLocalRotationOffset,
+        kLocalPositionOffset,
+        outTransform);
+}
+
+bool PlayerAvatar::Teleport(const SIMDTransform &newTransform)
+{
+    Logger &logger = GetPlayerLogger();
+
+    if (!IsFiniteTransform(newTransform))
+    {
+        logger.Warn("Teleport rejected: transform contains non-finite values");
+        return false;
+    }
+
+    void *transform = GetTransformComponent();
+    if (transform == nullptr)
+    {
+        logger.Warn("Teleport failed: transform component is unavailable");
+        return false;
+    }
+
+    SIMDTransform oldTransform{};
+    if (!ReadTransformFromComponent(
+            transform,
+            kWorldRotationOffset,
+            kWorldPositionOffset,
+            oldTransform))
+    {
+        logger.Warn("Teleport failed: unable to read current world transform");
+        return false;
+    }
+
+    void *teleportAddress =
+        reinterpret_cast<void *>(ResolveCoreGameAddress(kTeleportRva));
+
+    if (teleportAddress == nullptr ||
+        !MemoryDumper::IsReadable(teleportAddress, 1))
+    {
+        logger.Error("Teleport failed: teleport function is unavailable");
+        return false;
+    }
+
+    using TeleportFn = void (*)(void *, const SIMDTransform *, const SIMDTransform *);
+    const auto teleport = reinterpret_cast<TeleportFn>(teleportAddress);
+
+    teleport(transform, &oldTransform, &newTransform);
+
+    logger.Info(
+        "Teleport requested: (%.3f, %.3f, %.3f)",
+        newTransform.px,
+        newTransform.py,
+        newTransform.pz);
+    return true;
+}
+
+bool PlayerAvatar::TeleportTo(float x, float y, float z, float yawDegrees)
+{
+    Logger &logger = GetPlayerLogger();
+
+    if (!std::isfinite(x) ||
+        !std::isfinite(y) ||
+        !std::isfinite(z) ||
+        !std::isfinite(yawDegrees))
+    {
+        logger.Warn("TeleportTo rejected: parameters contain non-finite values");
+        return false;
+    }
+
+    void *transform = GetTransformComponent();
+    if (transform == nullptr)
+    {
+        logger.Warn("TeleportTo failed: transform component is unavailable");
+        return false;
+    }
+
+    void *handleTeleportAddress =
+        reinterpret_cast<void *>(ResolveCoreGameAddress(kHandleTeleportRva));
+
+    if (handleTeleportAddress == nullptr ||
+        !MemoryDumper::IsReadable(handleTeleportAddress, 1))
+    {
+        logger.Error("TeleportTo failed: handleTeleport function is unavailable");
+        return false;
+    }
+
+    using HandleTeleportFn = void (*)(void *, float, float, float, float);
+    const auto handleTeleport =
+        reinterpret_cast<HandleTeleportFn>(handleTeleportAddress);
+
+    handleTeleport(transform, x, y, z, yawDegrees);
+
+    logger.Info(
+        "TeleportTo requested: (%.3f, %.3f, %.3f) yaw=%.3f",
+        x,
+        y,
+        z,
+        yawDegrees);
+    return true;
+}
+
+bool PlayerAvatar::SetPosition(float x, float y, float z)
+{
+    Logger &logger = GetPlayerLogger();
+
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z))
+    {
+        logger.Warn("SetPosition rejected: parameters contain non-finite values");
+        return false;
+    }
+
+    SIMDTransform transform{};
+    if (!GetWorldTransform(transform))
+    {
+        logger.Warn("SetPosition failed: unable to read current world transform");
+        return false;
+    }
+
+    transform.px = x;
+    transform.py = y;
+    transform.pz = z;
+    transform.pw = 0.0f;
+
+    return Teleport(transform);
+}
+
+void PlayerAvatar::Detour_ServerLoadingComplete(void *serverGameSession)
+{
+    if (serverGameSession != nullptr)
+        s_cachedSession.store(serverGameSession);
+
+    using ServerLoadingCompleteFn = void (*)(void *);
+    const auto original =
+        s_loadingCompleteHook.GetOriginal<ServerLoadingCompleteFn>();
+
+    if (original != nullptr)
+    {
+        original(serverGameSession);
+    }
+    else
+    {
+        GetPlayerLogger().Error(
+            "serverLoadingComplete original trampoline is null");
+    }
+}

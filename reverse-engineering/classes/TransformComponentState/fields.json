@@ -1,0 +1,51 @@
+{
+  "class": "TransformComponentState",
+  "fields": [
+    {
+      "offset": "+0x40",
+      "type": "TransformComponentState*",
+      "description": "parent transform pointer used in local/world math"
+    },
+    {
+      "offset": "+0x60",
+      "type": "float[4]",
+      "description": "local rotation quaternion"
+    },
+    {
+      "offset": "+0x70",
+      "type": "float[4]",
+      "description": "local position"
+    },
+    {
+      "offset": "+0xc0",
+      "type": "float[4]",
+      "description": "world rotation quaternion"
+    },
+    {
+      "offset": "+0xd0",
+      "type": "float[4]",
+      "description": "world position"
+    },
+    {
+      "offset": "+0x168",
+      "type": "IndirectedHandle",
+      "description": "flow output pin handle fired on teleport (FUN_18003a070)"
+    },
+    {
+      "offset": "+0x178",
+      "type": "GlobalID",
+      "description": "parent GlobalID (used by getParentTransformComponent)"
+    },
+    {
+      "offset": "+0x180",
+      "type": "byte",
+      "description": "teleport counter (incremented by teleport/handleTeleport)"
+    },
+    {
+      "offset": "+0x181",
+      "type": "byte",
+      "description": "flag set by onTeleportCounterChanged (|=1)"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

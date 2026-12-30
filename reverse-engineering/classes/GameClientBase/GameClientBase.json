@@ -1,0 +1,10 @@
+{
+  "name": "GameClientBase",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "180135140",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode",
+  "summary": "Client base state machine. Exposes ClientGameSession via getGameSession (reads this+0x140).",
+  "last_updated": "2026-12-29"
+}

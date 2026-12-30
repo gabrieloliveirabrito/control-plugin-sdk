@@ -1,0 +1,21 @@
+{
+  "class": "SessionSingletonComponentState",
+  "fields": [
+    {
+      "offset": "+0x78",
+      "type": "GameSession*",
+      "description": "bound session"
+    },
+    {
+      "offset": "+0x5c",
+      "type": "flow output",
+      "description": "onAvatarSet output"
+    },
+    {
+      "offset": "+0x64",
+      "type": "flow output",
+      "description": "onAvatarCleared output"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "EntityState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "1801279d0",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode / get_class_info",
+  "summary": "Base entity state. getTransform returns the TransformComponentState* via r::GameObjectState::getComponentByTypeId(this, TransformComponentState::getTypeIDStatic()) with a fallback to a raw transform at *(this+0x38)+0xb0..0xdc. Vtable exposes getTransform/getPosition/setTransform.",
+  "last_updated": "2026-12-29"
+}

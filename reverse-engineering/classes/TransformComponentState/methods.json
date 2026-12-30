@@ -1,0 +1,91 @@
+{
+  "class": "TransformComponentState",
+  "methods": [
+    {
+      "name": "TransformComponentState",
+      "address": "1801bd540",
+      "description": "constructor"
+    },
+    {
+      "name": "getWorldPosition",
+      "address": "1801bda70",
+      "description": "SIMDVector (); returns this+0xd0 (4 floats, w unused)"
+    },
+    {
+      "name": "getWorldRotation",
+      "address": "1801bda80",
+      "description": "SIMDQuaternion (); returns this+0xc0 (4 floats)"
+    },
+    {
+      "name": "getLocalPosition",
+      "address": "1801bda90",
+      "description": "SIMDVector (); returns this+0x70"
+    },
+    {
+      "name": "getLocalRotation",
+      "address": "1801be550",
+      "description": "SIMDQuaternion (); returns this+0x60"
+    },
+    {
+      "name": "teleport",
+      "address": "1801be560",
+      "description": "public void (SIMDTransform old, SIMDTransform new); increments byte +0x180, setPreviousWorldTransform(old), setWorldTransform(new), fires flow output handle at +0x168 with new transform (FUN_18003a070)"
+    },
+    {
+      "name": "setLocalTransform",
+      "address": "1801be5e0",
+      "description": "public void (SIMDTransform); updates local + world (recomputed via parent at +0x40), fires data-change flow, notifyOfMove, setDirtyNetworkState"
+    },
+    {
+      "name": "setWorldTransform",
+      "address": "1801be900",
+      "description": "private void (SIMDTransform); writes local + world transforms, fires data-change flow, notifyOfMove, setDirtyNetworkState"
+    },
+    {
+      "name": "setPreviousWorldTransform",
+      "address": "1801beb40",
+      "description": "public void (SIMDTransform)"
+    },
+    {
+      "name": "handleTeleport",
+      "address": "1801bdaa0",
+      "description": "public void (float x, float y, float z, float yaw); builds quaternion from yaw and calls setPreviousWorldTransform/setWorldTransform + fires flow output +0x168"
+    },
+    {
+      "name": "handleTeleportTo",
+      "address": "1801bdb90",
+      "description": "public void (GameObjectState*); copies target transform and teleports"
+    },
+    {
+      "name": "handleSetPosition",
+      "address": "1801bdee0",
+      "description": "public void (GameObjectState*, bool, bool, float)"
+    },
+    {
+      "name": "onTeleportCounterChanged",
+      "address": "1801be050",
+      "description": "private void (); sets byte flag at +0x181 |= 1"
+    },
+    {
+      "name": "notifyOfMove",
+      "address": "1801bf0c0",
+      "description": "private void (); forwards move notifications per network role using &GameObjectManager::sm_instances"
+    },
+    {
+      "name": "getParentTransformComponent",
+      "address": "1801bed70",
+      "description": "TransformComponentState* () const"
+    },
+    {
+      "name": "getTypeIDStatic",
+      "address": "1801bd0e0",
+      "description": "uint (); CRC32 of class name, cached in DAT_1808ac08c"
+    },
+    {
+      "name": "processFlowPins",
+      "address": "1800333a0",
+      "description": "static void (); registers m_in_tParentTransform, m_out_tLocalTransform, m_out_tWorldTransform, m_in_funcSetLocalTransform -> setLocalTransform, m_in_funcSetWorldTransform -> setWorldTransform, m_in_funcTeleport -> teleport, m_out_funcTeleport"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

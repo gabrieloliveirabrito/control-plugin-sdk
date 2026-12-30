@@ -1,0 +1,26 @@
+{
+  "class": "ServerGameSession",
+  "fields": [
+    {
+      "offset": "+0xa8",
+      "type": "int",
+      "description": "checked ==0 by getSinglePlayerAvatarObject (single-player flag); semantic name UNKNOWN"
+    },
+    {
+      "offset": "+0x668",
+      "type": "GameServerBase*",
+      "description": "owning server base"
+    },
+    {
+      "offset": "+0x670",
+      "type": "Player*",
+      "description": "array of Player structs, stride 0x78; entry+0x00 clientIndex (int), entry+0x08 ServerPlayerController*"
+    },
+    {
+      "offset": "+0x678",
+      "type": "int",
+      "description": "player count"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

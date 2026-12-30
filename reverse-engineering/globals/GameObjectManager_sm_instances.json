@@ -1,0 +1,12 @@
+{
+  "name": "GameObjectManager_sm_instances",
+  "symbol": "r::GameObjectManager::sm_instances",
+  "address": "1805b4b78",
+  "type": "GameObjectManager*[?]",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via decompiled references",
+  "summary": "Array of GameObjectManager pointers indexed by network role. Referenced by Server/ClientPlayerController::getAvatarObject, TransformComponentState::notifyOfMove and getParentTransformComponent. Tables at manager+0x310 (pointer) and manager+0x100310 (generation, uint), index = uVar1 & 0x1ffff, generation = (uVar1 >> 0x11) & 0x3fff, uVar1 read from GlobalIDMap entry +0x28.",
+  "last_updated": "2026-12-29"
+}

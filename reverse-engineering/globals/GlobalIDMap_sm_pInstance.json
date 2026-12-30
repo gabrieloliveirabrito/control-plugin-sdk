@@ -1,0 +1,12 @@
+{
+  "name": "GlobalIDMap_sm_pInstance",
+  "symbol": "r::GlobalIDMap::sm_pInstance (exref)",
+  "address": "1805b4b90",
+  "type": "GlobalIDMap*",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via decompiled references (sm_pInstance_exref in getAvatarObject)",
+  "summary": "GlobalIDMap singleton pointer used by avatar lookups (r::GlobalIDMap::getPointer).",
+  "last_updated": "2026-12-29"
+}

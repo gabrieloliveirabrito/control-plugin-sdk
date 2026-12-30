@@ -1,0 +1,31 @@
+{
+  "class": "EntityState",
+  "fields": [
+    {
+      "offset": "vtable+0x290",
+      "type": "getTransform",
+      "description": "virtual getTransform"
+    },
+    {
+      "offset": "vtable+0x298",
+      "type": "getPosition",
+      "description": "virtual getPosition (Vector3)"
+    },
+    {
+      "offset": "vtable+0x2a0",
+      "type": "getCurrentTime",
+      "description": "virtual float ()"
+    },
+    {
+      "offset": "vtable+0x2a8",
+      "type": "setTransform",
+      "description": "virtual setTransform (thunk 0x1805685db JMP [0x1805b5528] to rl implementation)"
+    },
+    {
+      "offset": "vtable+0x2e8",
+      "type": "getCustomTags",
+      "description": "virtual getCustomTags"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

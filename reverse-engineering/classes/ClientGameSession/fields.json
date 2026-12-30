@@ -1,0 +1,11 @@
+{
+  "class": "ClientGameSession",
+  "fields": [
+    {
+      "offset": "+0x6d0",
+      "type": "ClientPlayerController*",
+      "description": "player controller"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

@@ -1,0 +1,11 @@
+{
+  "class": "GameClientBase",
+  "fields": [
+    {
+      "offset": "+0x140",
+      "type": "ClientGameSession*",
+      "description": "current client session"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

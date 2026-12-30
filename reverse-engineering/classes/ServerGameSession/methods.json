@@ -1,0 +1,66 @@
+{
+  "class": "ServerGameSession",
+  "methods": [
+    {
+      "name": "ServerGameSession",
+      "address": "18019b130",
+      "description": "constructor(GameSessionParameters const&, GameServerBase*); stores GameServerBase* at +0x668, zeroes player array +0x670 and count +0x678"
+    },
+    {
+      "name": "getSinglePlayerAvatarObject",
+      "address": "18019bd50",
+      "description": "EntityState* (); if *(int*)(+0xa8)==0 && *(int*)(+0x678)==1 returns ServerPlayerController::getAvatarObject(*(ServerPlayerController**)(*(long long*)(+0x670)+8)) else nullptr"
+    },
+    {
+      "name": "getAvatarObject",
+      "address": "18019bd80",
+      "description": "EntityState* getAvatarObject(int clientIndex); iterates Player array (+0x670, stride 0x78, count +0x678), matches *(int*)entry==clientIndex, calls ServerPlayerController::getAvatarObject(*(ServerPlayerController**)(entry+8))"
+    },
+    {
+      "name": "getAvatarController",
+      "address": "18019be70",
+      "description": "ServerPlayerController* (EntityState*); returns controller whose getAvatarObject()==param"
+    },
+    {
+      "name": "getPlayerController",
+      "address": "18019c710",
+      "description": "ServerPlayerController* getPlayerController(int clientIndex); scans Player array stride 0x78, returns *(ServerPlayerController**)(entry+8)"
+    },
+    {
+      "name": "getPlayerByIndex",
+      "address": "18019cbc0",
+      "description": "Player* (int clientIndex); scans Player array stride 0x78, returns entry or nullptr"
+    },
+    {
+      "name": "getPlayerCount",
+      "address": "18019c750",
+      "description": "int (); returns *(int*)(this+0x678)"
+    },
+    {
+      "name": "requestAvatarObject",
+      "address": "18019c3b0",
+      "description": "void (GlobalID const&)"
+    },
+    {
+      "name": "trySelectAvatar",
+      "address": "18019c8f0",
+      "description": "bool (int)"
+    },
+    {
+      "name": "refreshAvatars",
+      "address": "18019cb80",
+      "description": "void ()"
+    },
+    {
+      "name": "serverLoadingComplete",
+      "address": "18019bb20",
+      "description": "void (); iterates SessionSingletonComponentState list (FUN_180101050) and calls setGameSession(this) on each; also wires flow connections"
+    },
+    {
+      "name": "update",
+      "address": "18019b6f0",
+      "description": "void (float)"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}

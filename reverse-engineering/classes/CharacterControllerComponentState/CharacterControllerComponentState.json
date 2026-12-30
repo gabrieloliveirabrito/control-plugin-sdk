@@ -1,0 +1,10 @@
+{
+  "name": "CharacterControllerComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "1800c0fe0",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode / get_class_info",
+  "summary": "Character controller physics component state (Jesse uses this). Flow pin m_in_funcTeleport invokes private teleport(SIMDTransform), which calls physics::CharacterController::teleportAbsolute on the instantiated component's CharacterController* at instance+0x20. Physical/interpolated transform is stored at +0x1e0..0x21c; fixTransform moves it via moveAbsolute.",
+  "last_updated": "2026-12-29"
+}

@@ -1,0 +1,11 @@
+{
+  "class": "ServerPlayerController",
+  "fields": [
+    {
+      "offset": "+0x78",
+      "type": "GlobalID",
+      "description": "avatar entity GlobalID"
+    }
+  ],
+  "last_updated": "2026-12-29"
+}
