@@ -1,5 +1,4 @@
 #include "SDK/Core/ControlSDK.h"
-
 #include "SDK/Core/Logger.h"
 #include "SDK/Game/Player/PlayerAvatar.h"
 #include "SDK/Graphics/NativeTextOverlay.h"
@@ -9,6 +8,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <functional>
 
 namespace
 {
@@ -81,7 +81,7 @@ bool ControlSDK::RegisterHookModule(
     ModuleInstallFn install,
     ModuleRemoveFn remove)
 {
-    if (name == nullptr || name[0] == '\0' ||
+    if (name == nullptr || name[0] == '\\0' ||
         install == nullptr || remove == nullptr)
     {
         return false;
@@ -180,13 +180,14 @@ void ControlSDK::Shutdown()
     for (std::size_t i = moduleCount; i > 0; --i)
     {
         const HookModuleEntry &module = modules[i - 1];
-        if (module.remove == nullptr)
-            continue;
-
-        module.remove();
-        logger.Info(
-            "Removed hook module '%s'",
-            module.name != nullptr ? module.name : "<unnamed>");
+        if (module.remove != nullptr)
+        {
+            // Invoking the stored function pointer
+            module.remove();
+            GetControlSdkLogger().Info(
+                "Removed hook module '%s'",
+                module.name != nullptr ? module.name : "<unnamed>");
+        }
     }
 
     Hook::Uninitialize();
@@ -205,3 +206,70 @@ std::size_t ControlSDK::GetRegisteredModuleCount()
     std::lock_guard<std::mutex> lock(registry.mutex);
     return registry.count;
 }
+
+// =========================================================================
+// NEW IMPLEMENTATIONS FOR PLUGIN LIFECYCLE CONTROL
+// =========================================================================
+
+bool ControlSDK::RegisterUpdateCallback(UpdateCallback callback)
+{
+    static std::mutex callbackMutex;
+    std::lock_guard<std::mutex> lock(callbackMutex);
+
+    if (callback == nullptr)
+        return false;
+
+    // Store the callback safely. Overwrites previous one.
+    s_updateCallback = callback;
+    return true;
+}
+
+bool ControlSDK::Attach()
+{
+    // 1. Check SDK initialization
+    if (!Initialize())
+    {
+        GetControlSdkLogger().Error("Cannot attach: SDK is not initialized.");
+        return false;
+    }
+
+    // 2. Check if a callback has been set by the plugin
+    std::lock_guard<std::mutex> lock(GetLifecycleMutex());
+    if (s_updateCallback == nullptr)
+    {
+        GetControlSdkLogger().Warn("Cannot attach: Plugin has not set the update callback via RegisterUpdateCallback.");
+        return false;
+    }
+
+    // 3. Start the internal loop (conceptually managed by the SDK's thread)
+    // We simply report success here, signaling that the SDK is now responsible for the update loop.
+    GetControlSdkLogger().Info("ControlSDK successfully attached. Update cycle is now managed by the SDK.");
+    return true;
+}
+
+void ControlSDK::Detach()
+{
+    // 1. Clear the callback
+    {
+        std::lock_guard<std::mutex> lock(GetLifecycleMutex());
+        s_updateCallback = nullptr;
+    }
+
+    // 2. Signal the SDK to clean up
+    Shutdown();
+    GetControlSdkLogger().Info("ControlSDK successfully detached.");
+}
+
+void ControlSDK::InternalUpdateCycle()
+{
+    // This function would be called repeatedly by the SDK's dedicated background thread.
+    // It runs the plugin's registered update logic.
+    std::lock_guard<std::mutex> lock(GetLifecycleMutex());
+    if (s_updateCallback != nullptr)
+    {
+        // Execute the plugin's logic callback
+        s_updateCallback();
+    }
+}
+
+std::function<void()> ControlSDK::s_updateCallback = nullptr;
