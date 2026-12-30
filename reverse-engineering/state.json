@@ -298,17 +298,19 @@
       "Globals: s_pGameServerBase, s_pGameClientBase, GameObjectManager::sm_instances, GlobalIDMap",
       "Structs: SIMDTransform, ServerGameSession.Player",
       "SDK implementation: Hook wrapper (src/SDK/Hook) + ModuleHelper RVA resolution + PlayerAvatar module (src/SDK/Game/Player/PlayerAvatar.h/.cpp)",
-      "SDK implementation: ControlSDK global lifecycle + per-module HOOK_REGISTER + TextOverlay (DX11 D2D and DX12 D3D11On12)",
+      "Dual-variant RE (win10/DX12 rmdwin10_f and win7/DX11 rmdwin7_f): renderer ShapeEngine/Font RVAs and coregame session/avatar/transform RVAs, s_pGameServerBase (0x18089D798 win10, 0x18089D7E0 win7), shared object offsets",
+      "SDK implementation: ControlSDK global lifecycle + per-module HOOK_REGISTER + TextOverlay (DX12 D3D12 backend validated, DX11 D2D backend pending runtime validation)",
       "NativeTextRendering investigation",
-      "SDK implementation: NativeTextOverlay experimental (ShapeEngine::render hook, not runtime validated)"
+      "SDK implementation: NativeTextOverlay dual-variant (ShapeEngine::render hook; DX12 validated, DX11 pending runtime validation)",
+      "SDK implementation: PlayerAvatar and NativeTextOverlay variant-aware runtime selection (rmdwin10/rmdwin7)"
     ],
     "pending_sections": [
-      "runtime validation of session/avatar globals",
-      "prefab flow wiring verification",
-      "runtime validation of NativeTextOverlay and TextOverlay DX12 path"
+      "runtime validation of session/avatar globals in DX11",
+      "runtime validation of NativeTextOverlay and TextOverlay DX11/D2D path",
+      "prefab flow wiring verification"
     ]
   },
-  "next_action": "Validar em runtime o hook PlayerAvatar::Initialize (ServerGameSession::serverLoadingComplete), s_pGameServerBase -> ServerGameSession -> avatar e confirmar ligacao de fluxo do teleport; em seguida validar TextOverlay DX12 e NativeTextOverlay no jogo.",
+  "next_action": "Validar em runtime no jogo em DX11 (gamescope/Wine): logs de PlayerAvatar hooks installed using coregame_rmdwin7_f.dll, Native text overlay hook installed using renderer_rmdwin7_f.dll e Text overlay using Direct3D 11 backend; confirmar overlays visiveis e teleport. Depois iniciar RE do fluxo de tiro/hit para Eternal Fire.",
   "documentation_files": [
     {
       "path": "NetworkRole.md",

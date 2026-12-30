@@ -291,7 +291,7 @@
       "address": "18021e220",
       "status": "DOCUMENTED",
       "path": "investigations/NativeTextRendering.json",
-      "implementation": "src/SDK/Graphics/NativeTextOverlay.h/.cpp (experimental, not runtime validated)",
+      "implementation": "src/SDK/Graphics/NativeTextOverlay.h/.cpp (dual variant win10/DX12 + win7/DX11; DX12 validated, DX11 pending)",
       "last_updated": "2026-12-30"
     }
   ],

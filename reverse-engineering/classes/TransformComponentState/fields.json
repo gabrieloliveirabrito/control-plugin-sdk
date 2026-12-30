@@ -47,5 +47,6 @@
       "description": "flag set by onTeleportCounterChanged (|=1)"
     }
   ],
-  "last_updated": "2026-12-29"
+  "variant_verification": "Offsets +0x60/+0x70/+0xc0/+0xd0 confirmed in both coregame_rmdwin10_f.dll and coregame_rmdwin7_f.dll (win7 TransformComponentState::teleport @ 1801be340 and adjacent setLocal/setWorld helpers).",
+  "last_updated": "2026-12-30"
 }

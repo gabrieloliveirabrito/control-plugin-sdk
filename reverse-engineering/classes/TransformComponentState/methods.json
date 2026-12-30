@@ -29,7 +29,8 @@
     {
       "name": "teleport",
       "address": "1801be560",
-      "description": "public void (SIMDTransform old, SIMDTransform new); increments byte +0x180, setPreviousWorldTransform(old), setWorldTransform(new), fires flow output handle at +0x168 with new transform (FUN_18003a070)"
+      "address_rmdwin7": "1801be340",
+      "description": "public void (SIMDTransform old, SIMDTransform new); increments byte +0x180, setPreviousWorldTransform(old), setWorldTransform(new), fires flow output handle at +0x168 with new transform (FUN_18003a070). win7 variant confirmed @ 1801be340 (also confirms local offsets +0x60/+0x70 and world offsets +0xc0/+0xd0)."
     },
     {
       "name": "setLocalTransform",
@@ -49,7 +50,8 @@
     {
       "name": "handleTeleport",
       "address": "1801bdaa0",
-      "description": "public void (float x, float y, float z, float yaw); builds quaternion from yaw and calls setPreviousWorldTransform/setWorldTransform + fires flow output +0x168"
+      "address_rmdwin7": "1801bd880",
+      "description": "public void (float x, float y, float z, float yaw); builds quaternion from yaw and calls setPreviousWorldTransform/setWorldTransform + fires flow output +0x168. win7 variant confirmed @ 1801bd880."
     },
     {
       "name": "handleTeleportTo",
@@ -79,7 +81,8 @@
     {
       "name": "getTypeIDStatic",
       "address": "1801bd0e0",
-      "description": "uint (); CRC32 of class name, cached in DAT_1808ac08c"
+      "address_rmdwin7": "1801bcec0",
+      "description": "uint (); CRC32 of class name, cached in DAT_1808ac08c. win7 variant confirmed @ 1801bcec0."
     },
     {
       "name": "processFlowPins",
@@ -87,5 +90,5 @@
       "description": "static void (); registers m_in_tParentTransform, m_out_tLocalTransform, m_out_tWorldTransform, m_in_funcSetLocalTransform -> setLocalTransform, m_in_funcSetWorldTransform -> setWorldTransform, m_in_funcTeleport -> teleport, m_out_funcTeleport"
     }
   ],
-  "last_updated": "2026-12-29"
+  "last_updated": "2026-12-30"
 }

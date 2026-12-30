@@ -36,12 +36,33 @@ Date: 2026-12-30
 - **HYPOTHESIS** hooking `rend::ShapeEngine::render` on `DrawMode == 2`, applying the same slice state as `ProgressBar::render` through the public setters, calling `drawText` with `Pivot=3` (TopLeft) before the original render, and restoring the prior slice state can display plugin text through the game's native SDF renderer without touching the renderer's GPU resources directly.
 - Runtime validation in Control is still required. Because renderer internals are undocumented, the module treats installation as optional and never fails `ControlSDK::Initialize` when `renderer_rmdwin10_f.dll` is not loaded or the hook cannot be installed.
 
+## DX11 Renderer Variant (`renderer_rmdwin7_f.dll`)
+
+- **CONFIRMED** via Ghidra (`/renderer_rmdwin7_f.dll`) symbol/RVA resolution:
+  - `ShapeEngine::render` @ `0x20ACD0`
+  - `ShapeEngine::drawText` @ `0x209750`
+  - `ShapeEngine::setColor(Color)` @ `0x0F1F30`
+  - `ShapeEngine::getColor` @ `0x0F23D0`
+  - `ShapeEngine::setDrawMode` @ `0x0F1F80`
+  - `ShapeEngine::getDrawMode` @ `0x0F2420`
+  - `ShapeEngine::setBlendMode` @ `0x0F1FB0`
+  - `ShapeEngine::getBlendMode` @ `0x0F2450`
+  - `ShapeEngine::setFont` @ `0x0F2100`
+  - `ShapeEngine::getFont` @ `0x0F2570`
+  - `ShapeEngine::setTextSize` @ `0x0F2130`
+  - `ShapeEngine::getTextSize` @ `0x0F25A0`
+  - `ShapeEngine::setAspectRatio` @ `0x0F2360`
+  - `ShapeEngine::getAspectRatio` @ `0x0F2600`
+  - `Font::getDefaultFont` @ `0x204FB0`
+- **CONFIRMED**: RVAs are not a uniform shift from the win10 variant; each variant uses its own explicit table.
+
 ## Implementation
 
 - `src/SDK/Graphics/NativeTextOverlay.h/.cpp`
   - `HOOK_REGISTER(NativeTextOverlay)` in its own `.cpp`
-  - hooks `renderer_rmdwin10_f.dll+0x224690` (`rend::ShapeEngine::render`)
+  - selects runtime variant: `renderer_rmdwin10_f.dll` (DX12) or `renderer_rmdwin7_f.dll` (DX11)
+  - hooks `rend::ShapeEngine::render` at the variant RVA (`0x224690` win10 / `0x20ACD0` win7)
   - injects only on `DrawMode == 2`
   - API: `SetText`, `SetVisible`, `SetPosition(normalizedX, normalizedY)`, `SetFontSize(normalizedSize)`, `SetColor`
   - default configuration: visible, empty text, position `(0.02, 0.03)`, text size `0.02`, white
-  - status: **EXPERIMENTAL / NOT RUNTIME VALIDATED**
+  - status: **DX12 RUNTIME VALIDATED; DX11 PENDING RUNTIME VALIDATION**

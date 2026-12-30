@@ -14,24 +14,67 @@
 
 namespace
 {
-    constexpr const char *kRendererModule = "renderer_rmdwin10_f.dll";
+    struct RendererVariant
+    {
+        const char *moduleName;
+        // RVAs relative to the module image base (0x180000000 in Ghidra)
+        std::uintptr_t shapeEngineRenderRva;
+        std::uintptr_t shapeEngineDrawTextRva;
+        std::uintptr_t shapeEngineSetColorColorRva;
+        std::uintptr_t shapeEngineGetColorRva;
+        std::uintptr_t shapeEngineSetDrawModeRva;
+        std::uintptr_t shapeEngineGetDrawModeRva;
+        std::uintptr_t shapeEngineSetBlendModeRva;
+        std::uintptr_t shapeEngineGetBlendModeRva;
+        std::uintptr_t shapeEngineSetFontRva;
+        std::uintptr_t shapeEngineGetFontRva;
+        std::uintptr_t shapeEngineSetTextSizeRva;
+        std::uintptr_t shapeEngineGetTextSizeRva;
+        std::uintptr_t shapeEngineSetAspectRatioRva;
+        std::uintptr_t shapeEngineGetAspectRatioRva;
+        std::uintptr_t fontGetDefaultFontRva;
+    };
 
-    // RVAs relative to the renderer_rmdwin10_f.dll image base (0x180000000 in Ghidra)
-    constexpr std::uintptr_t kShapeEngineRenderRva = 0x224690;       // rend::ShapeEngine::render(ShapeEngine*, DrawMode)
-    constexpr std::uintptr_t kShapeEngineDrawTextRva = 0x223110;     // rend::ShapeEngine::drawText(char const*)
-    constexpr std::uintptr_t kShapeEngineSetColorColorRva = 0x0FEE70; // setColor(g::Color const&)
-    constexpr std::uintptr_t kShapeEngineGetColorRva = 0x0FF310;     // getColor() -> Color (sret in RDX)
-    constexpr std::uintptr_t kShapeEngineSetDrawModeRva = 0x0FEEC0;
-    constexpr std::uintptr_t kShapeEngineGetDrawModeRva = 0x0FF360;
-    constexpr std::uintptr_t kShapeEngineSetBlendModeRva = 0x0FEEF0;
-    constexpr std::uintptr_t kShapeEngineGetBlendModeRva = 0x0FF390;
-    constexpr std::uintptr_t kShapeEngineSetFontRva = 0x0FF040;
-    constexpr std::uintptr_t kShapeEngineGetFontRva = 0x0FF4B0;
-    constexpr std::uintptr_t kShapeEngineSetTextSizeRva = 0x0FF070;
-    constexpr std::uintptr_t kShapeEngineGetTextSizeRva = 0x0FF4E0;
-    constexpr std::uintptr_t kShapeEngineSetAspectRatioRva = 0x0FF2A0;
-    constexpr std::uintptr_t kShapeEngineGetAspectRatioRva = 0x0FF540;
-    constexpr std::uintptr_t kFontGetDefaultFontRva = 0x21E970;      // rend::Font::getDefaultFont()
+    // Verified against Ghidra for both runtime variants. Addresses are not
+    // uniformly shifted between win10 (DX12) and win7 (DX11).
+    constexpr RendererVariant kRendererVariants[] = {
+        {
+            "renderer_rmdwin10_f.dll",
+            0x224690, // rend::ShapeEngine::render
+            0x223110, // rend::ShapeEngine::drawText
+            0x0FEE70, // rend::ShapeEngine::setColor
+            0x0FF310, // rend::ShapeEngine::getColor
+            0x0FEEC0, // rend::ShapeEngine::setDrawMode
+            0x0FF360, // rend::ShapeEngine::getDrawMode
+            0x0FEEF0, // rend::ShapeEngine::setBlendMode
+            0x0FF390, // rend::ShapeEngine::getBlendMode
+            0x0FF040, // rend::ShapeEngine::setFont
+            0x0FF4B0, // rend::ShapeEngine::getFont
+            0x0FF070, // rend::ShapeEngine::setTextSize
+            0x0FF4E0, // rend::ShapeEngine::getTextSize
+            0x0FF2A0, // rend::ShapeEngine::setAspectRatio
+            0x0FF540, // rend::ShapeEngine::getAspectRatio
+            0x21E970, // rend::Font::getDefaultFont
+        },
+        {
+            "renderer_rmdwin7_f.dll",
+            0x20ACD0, // rend::ShapeEngine::render
+            0x209750, // rend::ShapeEngine::drawText
+            0x0F1F30, // rend::ShapeEngine::setColor
+            0x0F23D0, // rend::ShapeEngine::getColor
+            0x0F1F80, // rend::ShapeEngine::setDrawMode
+            0x0F2420, // rend::ShapeEngine::getDrawMode
+            0x0F1FB0, // rend::ShapeEngine::setBlendMode
+            0x0F2450, // rend::ShapeEngine::getBlendMode
+            0x0F2100, // rend::ShapeEngine::setFont
+            0x0F2570, // rend::ShapeEngine::getFont
+            0x0F2130, // rend::ShapeEngine::setTextSize
+            0x0F25A0, // rend::ShapeEngine::getTextSize
+            0x0F2360, // rend::ShapeEngine::setAspectRatio
+            0x0F2600, // rend::ShapeEngine::getAspectRatio
+            0x204FB0, // rend::Font::getDefaultFont
+        },
+    };
 
     // Values used by the game's own UI text (rend::ProgressBar::render)
     constexpr int kUiDrawMode = 2;
@@ -237,18 +280,30 @@ bool NativeTextOverlay::InstallHooks()
 
     Logger &logger = GetNativeOverlayLogger();
 
-    void *base = ModuleHelper::GetModuleBase(kRendererModule);
-    if (base == nullptr)
+    const RendererVariant *variant = nullptr;
+    void *base = nullptr;
+    for (const RendererVariant &candidate : kRendererVariants)
+    {
+        base = ModuleHelper::GetModuleBase(candidate.moduleName);
+        if (base != nullptr)
+        {
+            variant = &candidate;
+            break;
+        }
+    }
+
+    if (variant == nullptr || base == nullptr)
     {
         // Optional module: the renderer may not be loaded yet. Keep the SDK
         // initialization successful and leave native text disabled.
         logger.Warn(
-            "Module %s is not loaded; native text overlay is disabled",
-            kRendererModule);
+            "No supported renderer module (%s or %s) is loaded; native text overlay is disabled",
+            kRendererVariants[0].moduleName,
+            kRendererVariants[1].moduleName);
         return true;
     }
 
-    void *target = ResolveRendererRva(base, kShapeEngineRenderRva);
+    void *target = ResolveRendererRva(base, variant->shapeEngineRenderRva);
     if (target == nullptr || !MemoryDumper::IsReadable(target, 1))
     {
         logger.Warn(
@@ -259,33 +314,33 @@ bool NativeTextOverlay::InstallHooks()
 
     ShapeEngineApi api;
     api.setColor = reinterpret_cast<SetColorFn>(
-        ResolveRendererRva(base, kShapeEngineSetColorColorRva));
+        ResolveRendererRva(base, variant->shapeEngineSetColorColorRva));
     api.getColor = reinterpret_cast<GetColorFn>(
-        ResolveRendererRva(base, kShapeEngineGetColorRva));
+        ResolveRendererRva(base, variant->shapeEngineGetColorRva));
     api.setDrawMode = reinterpret_cast<SetIntFn>(
-        ResolveRendererRva(base, kShapeEngineSetDrawModeRva));
+        ResolveRendererRva(base, variant->shapeEngineSetDrawModeRva));
     api.getDrawMode = reinterpret_cast<GetIntFn>(
-        ResolveRendererRva(base, kShapeEngineGetDrawModeRva));
+        ResolveRendererRva(base, variant->shapeEngineGetDrawModeRva));
     api.setBlendMode = reinterpret_cast<SetIntFn>(
-        ResolveRendererRva(base, kShapeEngineSetBlendModeRva));
+        ResolveRendererRva(base, variant->shapeEngineSetBlendModeRva));
     api.getBlendMode = reinterpret_cast<GetIntFn>(
-        ResolveRendererRva(base, kShapeEngineGetBlendModeRva));
+        ResolveRendererRva(base, variant->shapeEngineGetBlendModeRva));
     api.setFont = reinterpret_cast<SetFontFn>(
-        ResolveRendererRva(base, kShapeEngineSetFontRva));
+        ResolveRendererRva(base, variant->shapeEngineSetFontRva));
     api.getFont = reinterpret_cast<GetFontFn>(
-        ResolveRendererRva(base, kShapeEngineGetFontRva));
+        ResolveRendererRva(base, variant->shapeEngineGetFontRva));
     api.setTextSize = reinterpret_cast<SetFloatFn>(
-        ResolveRendererRva(base, kShapeEngineSetTextSizeRva));
+        ResolveRendererRva(base, variant->shapeEngineSetTextSizeRva));
     api.getTextSize = reinterpret_cast<GetFloatFn>(
-        ResolveRendererRva(base, kShapeEngineGetTextSizeRva));
+        ResolveRendererRva(base, variant->shapeEngineGetTextSizeRva));
     api.setAspectRatio = reinterpret_cast<SetFloatFn>(
-        ResolveRendererRva(base, kShapeEngineSetAspectRatioRva));
+        ResolveRendererRva(base, variant->shapeEngineSetAspectRatioRva));
     api.getAspectRatio = reinterpret_cast<GetFloatFn>(
-        ResolveRendererRva(base, kShapeEngineGetAspectRatioRva));
+        ResolveRendererRva(base, variant->shapeEngineGetAspectRatioRva));
     api.getDefaultFont = reinterpret_cast<GetDefaultFontFn>(
-        ResolveRendererRva(base, kFontGetDefaultFontRva));
+        ResolveRendererRva(base, variant->fontGetDefaultFontRva));
     api.drawText = reinterpret_cast<DrawTextFn>(
-        ResolveRendererRva(base, kShapeEngineDrawTextRva));
+        ResolveRendererRva(base, variant->shapeEngineDrawTextRva));
 
     if (!g_renderHook.CreateAndEnable(
             target,
@@ -302,7 +357,8 @@ bool NativeTextOverlay::InstallHooks()
     g_api = api;
     g_hooksInstalled.store(true);
     logger.Info(
-        "Native text overlay hook installed; ShapeEngine::render hooked at %p (experimental)",
+        "Native text overlay hook installed using %s; ShapeEngine::render hooked at %p (experimental)",
+        variant->moduleName,
         target);
     return true;
 }

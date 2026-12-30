@@ -86,6 +86,30 @@
       "classification": "CONFIRMED",
       "address": "1800ff310",
       "notes": "getColor uses a hidden out-pointer in RDX (RCX=this, RDX=Color* out, returns RAX=out) because g::Color has a non-trivial return ABI. setColor(Color*) takes RCX=this, RDX=Color* and packs bytes B,G,R,A into slice+0x14; setColor(Vector4*) packs the same order from normalized floats."
+    },
+    {
+      "name": "renderer_rmdwin7_f.dll (DX11 variant)",
+      "classification": "CONFIRMED",
+      "program": "renderer_rmdwin7_f.dll",
+      "project_path": "/renderer_rmdwin7_f.dll",
+      "method_rvas": {
+        "ShapeEngine::render": "20acd0",
+        "ShapeEngine::drawText": "209750",
+        "ShapeEngine::setColor(Color*)": "f1f30",
+        "ShapeEngine::getColor": "f23d0",
+        "ShapeEngine::setDrawMode": "f1f80",
+        "ShapeEngine::getDrawMode": "f2420",
+        "ShapeEngine::setBlendMode": "f1fb0",
+        "ShapeEngine::getBlendMode": "f2450",
+        "ShapeEngine::setFont": "f2100",
+        "ShapeEngine::getFont": "f2570",
+        "ShapeEngine::setTextSize": "f2130",
+        "ShapeEngine::getTextSize": "f25a0",
+        "ShapeEngine::setAspectRatio": "f2360",
+        "ShapeEngine::getAspectRatio": "f2600",
+        "Font::getDefaultFont": "204fb0"
+      },
+      "notes": "Resolved symbol RVAs for the DX11 renderer variant. RVAs differ from renderer_rmdwin10_f.dll and are not a uniform shift, so the SDK selects an explicit per-variant table at runtime."
     }
   ],
   "conclusion": {
@@ -95,8 +119,8 @@
   "implementation": {
     "module": "src/SDK/Graphics/NativeTextOverlay.h/.cpp",
     "api": "ControlSDK::Initialize/Shutdown plus NativeTextOverlay::SetText/SetVisible/SetPosition/SetFontSize/SetColor",
-    "status": "EXPERIMENTAL_NOT_RUNTIME_VALIDATED",
-    "notes": "Optional module: warns and stays disabled if renderer_rmdwin10_f.dll is not loaded or the hook fails, without rolling back other SDK hooks."
+    "status": "DX12_RUNTIME_VALIDATED_DX11_PENDING",
+    "notes": "Optional module: selects runtime variant between renderer_rmdwin10_f.dll (DX12) and renderer_rmdwin7_f.dll (DX11); warns and stays disabled if neither is loaded or the hook fails, without rolling back other SDK hooks. DX12 path validated in game; DX11 path still requires runtime validation after the dual-variant fix."
   },
   "last_updated": "2026-12-30"
 }
