@@ -76,6 +76,10 @@ namespace
         bool factoryErrorLogged = false;
         bool dx12BackendErrorLogged = false;
         bool backendLogged = false;
+        bool frameInfoLogged = false;
+        bool drawResultLogged = false;
+        bool textFormatErrorLogged = false;
+        bool drawErrorLogged = false;
     };
 
     struct DummySwapChain
@@ -279,6 +283,10 @@ namespace
         g_renderer.factoryErrorLogged = false;
         g_renderer.dx12BackendErrorLogged = false;
         g_renderer.backendLogged = false;
+        g_renderer.frameInfoLogged = false;
+        g_renderer.drawResultLogged = false;
+        g_renderer.textFormatErrorLogged = false;
+        g_renderer.drawErrorLogged = false;
         g_renderer.swapChainFormat = DXGI_FORMAT_UNKNOWN;
     }
 
@@ -694,18 +702,37 @@ namespace
         SafeRelease(g_renderer.textFormat);
         g_renderer.textFormatSize = 0.0f;
 
-        const HRESULT hr = g_renderer.dwriteFactory->CreateTextFormat(
-            L"Consolas",
-            nullptr,
-            DWRITE_FONT_WEIGHT_NORMAL,
-            DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STRETCH_NORMAL,
-            fontSize,
-            L"en-us",
-            &g_renderer.textFormat);
+        const wchar_t *families[] = {L"Consolas", L"Segoe UI", L"Arial"};
+        HRESULT hr = E_FAIL;
+        for (const wchar_t *family : families)
+        {
+            hr = g_renderer.dwriteFactory->CreateTextFormat(
+                family,
+                nullptr,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                fontSize,
+                L"en-us",
+                &g_renderer.textFormat);
+            if (SUCCEEDED(hr) && g_renderer.textFormat != nullptr)
+                break;
+            SafeRelease(g_renderer.textFormat);
+        }
 
         if (FAILED(hr) || g_renderer.textFormat == nullptr)
+        {
+            if (!g_renderer.textFormatErrorLogged)
+            {
+                Logger &logger = GetOverlayLogger();
+                logger.Warn(
+                    "Failed to create DirectWrite text format at %.1fpx (HRESULT 0x%08lX)",
+                    fontSize,
+                    static_cast<unsigned long>(hr));
+                g_renderer.textFormatErrorLogged = true;
+            }
             return;
+        }
 
         g_renderer.textFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         g_renderer.textFormat->SetParagraphAlignment(
@@ -725,9 +752,16 @@ namespace
             config.alpha);
 
         ID2D1SolidColorBrush *brush = nullptr;
-        if (FAILED(target->CreateSolidColorBrush(color, &brush)) ||
-            brush == nullptr)
+        const HRESULT brushStatus = target->CreateSolidColorBrush(color, &brush);
+        if (FAILED(brushStatus) || brush == nullptr)
         {
+            if (!g_renderer.drawErrorLogged)
+            {
+                GetOverlayLogger().Warn(
+                    "CreateSolidColorBrush failed (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(brushStatus));
+                g_renderer.drawErrorLogged = true;
+            }
             return E_FAIL;
         }
 
@@ -742,6 +776,14 @@ namespace
             DWRITE_MEASURING_MODE_NATURAL);
         const HRESULT drawStatus = target->EndDraw();
         brush->Release();
+
+        if (FAILED(drawStatus) && !g_renderer.drawErrorLogged)
+        {
+            GetOverlayLogger().Warn(
+                "Direct2D draw failed (HRESULT 0x%08lX)",
+                static_cast<unsigned long>(drawStatus));
+            g_renderer.drawErrorLogged = true;
+        }
         return drawStatus;
     }
 
@@ -807,6 +849,15 @@ namespace
         }
 
         const D2D1_SIZE_F bitmapSize = bitmap->GetSize();
+        if (!g_renderer.frameInfoLogged)
+        {
+            GetOverlayLogger().Info(
+                "DX12 overlay frame index %u, bitmap %.0fx%.0f",
+                static_cast<unsigned int>(frameIndex),
+                bitmapSize.width,
+                bitmapSize.height);
+            g_renderer.frameInfoLogged = true;
+        }
         if (bitmapSize.width <= config.x || bitmapSize.height <= config.y)
             return S_OK;
 
@@ -824,6 +875,14 @@ namespace
 
         const HRESULT drawStatus =
             DrawOverlayText(g_renderer.dx12.d2dContext, config, layoutRect);
+
+        if (!g_renderer.drawResultLogged)
+        {
+            GetOverlayLogger().Info(
+                "DX12 overlay first draw returned HRESULT 0x%08lX",
+                static_cast<unsigned long>(drawStatus));
+            g_renderer.drawResultLogged = true;
+        }
 
         g_renderer.dx12.d2dContext->SetTarget(nullptr);
         g_renderer.dx12.device11on12->ReleaseWrappedResources(resources, 1);
