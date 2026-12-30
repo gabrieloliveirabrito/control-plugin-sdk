@@ -4,7 +4,8 @@
     {
       "name": "getAvatarObject",
       "address": "1801a28c0",
-      "description": "EntityState* (); validates GlobalID at +0x78 (mask 0x3fff), resolves via r::GlobalIDMap::getPointer, uses generation/index tables in GameObjectManager to return EntityState*"
+      "address_rmdwin7": "1801a26a0",
+      "description": "EntityState* (); validates GlobalID at +0x78 (mask 0x3fff), resolves via r::GlobalIDMap::getPointer, uses generation/index tables in GameObjectManager to return EntityState*. win7 variant confirmed @ 1801a26a0."
     },
     {
       "name": "setAvatarObject",
@@ -22,5 +23,5 @@
       "description": "void ()"
     }
   ],
-  "last_updated": "2026-12-29"
+  "last_updated": "2026-12-30"
 }

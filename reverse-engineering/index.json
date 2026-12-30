@@ -282,6 +282,17 @@
       "program": "coregame_rmdwin10_f.dll",
       "project_path": "/CoreGameDX10",
       "last_updated": "2026-12-29"
+    },
+    {
+      "type": "investigation",
+      "name": "NativeTextRendering",
+      "program": "renderer_rmdwin10_f.dll",
+      "project_path": "/renderer_rmdwin10_f.dll",
+      "address": "18021e220",
+      "status": "DOCUMENTED",
+      "path": "investigations/NativeTextRendering.json",
+      "implementation": "src/SDK/Graphics/NativeTextOverlay.h/.cpp (dual variant win10/DX12 + win7/DX11; DX12 validated, DX11 pending)",
+      "last_updated": "2026-12-30"
     }
   ],
   "investigation_state": {

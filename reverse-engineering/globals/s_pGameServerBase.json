@@ -7,6 +7,19 @@
   "project_path": "/CoreGameDX10",
   "status": "DOCUMENTED",
   "evidence": "CONFIRMED (write at 180051c70; reads at 1800ac8b4/1800ac92b/1800ddab3/1800ddb43; GameWindow::handleAppEvent decompiled)",
-  "summary": "Global server base pointer. Written by GameHelper::setGameServerBase (0x180051c70). Read by GameWindow::handleAppEvent (0x1800ac8b4/0x1800ac92b), GameHelper::setGamePaused (0x1800ddb43) and GameHelper::saveGame (0x1800ddab3). handleAppEvent checks *(s_pGameServerBase+0xe8)!=0 before ServerGameSession::requestPauseGame, confirming it is alive and backed by a ServerGameSession at runtime.",
-  "last_updated": "2026-12-29"
+  "variants": [
+    {
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "address": "0x18089D798"
+    },
+    {
+      "program": "coregame_rmdwin7_f.dll",
+      "project_path": "/coregame_rmdwin7_f.dll",
+      "address": "0x18089D7E0",
+      "evidence": "CONFIRMED via win7 GameHelper::saveGame @ 0x1800DD7D0 reading 0x18089D7E0 in the same role as win10 saveGame @ 0x1800DD9F0 reading 0x18089D798"
+    }
+  ],
+  "summary": "Global server base pointer. Written by GameHelper::setGameServerBase (0x180051c70). Read by GameWindow::handleAppEvent (0x1800ac8b4/0x1800ac92b), GameHelper::setGamePaused (0x1800ddb43) and GameHelper::saveGame (0x1800ddab3). handleAppEvent checks *(s_pGameServerBase+0xe8)!=0 before ServerGameSession::requestPauseGame, confirming it is alive and backed by a ServerGameSession at runtime. The DX11 variant (coregame_rmdwin7_f.dll) stores the same pointer at 0x18089D7E0.",
+  "last_updated": "2026-12-30"
 }

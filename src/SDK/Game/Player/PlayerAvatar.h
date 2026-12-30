@@ -35,9 +35,9 @@ private:
     static void Detour_ServerLoadingComplete(void* serverGameSession);
 
 public:
-    static bool Initialize();
-    static void Shutdown();
-    static bool IsInitialized();
+    /** Hook module entry points used by ControlSDK/HOOK_REGISTER. */
+    static bool InstallHooks();
+    static void RemoveHooks();
 
     /** Returns the active ServerGameSession* (runtime cache or s_pGameServerBase). */
     static void* GetServerGameSession();

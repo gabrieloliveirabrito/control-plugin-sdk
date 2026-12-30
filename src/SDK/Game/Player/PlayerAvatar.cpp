@@ -1,5 +1,6 @@
 #include "SDK/Game/Player/PlayerAvatar.h"
 
+#include "SDK/Core/ControlSDK.h"
 #include "SDK/Core/Logger.h"
 #include "SDK/Dumper/MemoryDumper.h"
 #include "SDK/Helper/ModuleHelper.h"
@@ -11,34 +12,65 @@
 
 namespace
 {
-    constexpr const char *kCoreGameModule = "coregame_rmdwin10_f.dll";
+    struct CoreGameVariant
+    {
+        const char *moduleName;
+        // RVAs relative to the module image base (0x180000000 in Ghidra)
+        std::uintptr_t gameServerBaseRva;
+        std::uintptr_t serverLoadingCompleteRva;
+        std::uintptr_t singlePlayerAvatarRva; // 0 when the symbol is absent
+        std::uintptr_t playerAvatarObjectRva;
+        std::uintptr_t transformTypeIdRva;
+        std::uintptr_t getComponentByTypeIdGotRva;
+        std::uintptr_t teleportRva;
+        std::uintptr_t handleTeleportRva;
+    };
 
-    // RVAs relative to the coregame_rmdwin10_f.dll image base (0x180000000 in Ghidra)
-    constexpr std::uintptr_t kGameServerBaseRva = 0x89D798;          // coregame::GameHelper::s_pGameServerBase
-    constexpr std::uintptr_t kServerLoadingCompleteRva = 0x19BB20;   // ServerGameSession::serverLoadingComplete
-    constexpr std::uintptr_t kSinglePlayerAvatarRva = 0x19BD50;      // ServerGameSession::getSinglePlayerAvatarObject
-    constexpr std::uintptr_t kPlayerAvatarObjectRva = 0x1A28C0;      // ServerPlayerController::getAvatarObject
-    constexpr std::uintptr_t kTransformTypeIdRva = 0x1BD0E0;         // TransformComponentState::getTypeIDStatic
-    constexpr std::uintptr_t kGetComponentByTypeIdGotRva = 0x5B4CC0; // GOT slot for GameObjectState::getComponentByTypeId
-    constexpr std::uintptr_t kTeleportRva = 0x1BE560;                // TransformComponentState::teleport
-    constexpr std::uintptr_t kHandleTeleportRva = 0x1BDAA0;          // TransformComponentState::handleTeleport
+    // Verified against Ghidra for both runtime variants. Addresses are not
+    // uniformly shifted between win10 (DX12) and win7 (DX11), so each one is
+    // listed explicitly instead of applying a delta.
+    constexpr CoreGameVariant kCoreGameVariants[] = {
+        {
+            "coregame_rmdwin10_f.dll",
+            0x89D798, // coregame::GameHelper::s_pGameServerBase
+            0x19BB20, // ServerGameSession::serverLoadingComplete
+            0x19BD50, // ServerGameSession::getSinglePlayerAvatarObject
+            0x1A28C0, // ServerPlayerController::getAvatarObject
+            0x1BD0E0, // TransformComponentState::getTypeIDStatic
+            0x5B4CC0, // GOT slot for GameObjectState::getComponentByTypeId
+            0x1BE560, // TransformComponentState::teleport
+            0x1BDAA0, // TransformComponentState::handleTeleport
+        },
+        {
+            "coregame_rmdwin7_f.dll",
+            0x89D7E0, // coregame::GameHelper::s_pGameServerBase
+            0x19B900, // ServerGameSession::serverLoadingComplete
+            0x0,      // ServerGameSession::getSinglePlayerAvatarObject is absent
+            0x1A26A0, // ServerPlayerController::getAvatarObject
+            0x1BCEC0, // TransformComponentState::getTypeIDStatic
+            0x5B4CA0, // GOT slot for GameObjectState::getComponentByTypeId
+            0x1BE340, // TransformComponentState::teleport
+            0x1BD880, // TransformComponentState::handleTeleport
+        },
+    };
 
-    // Confirmed object offsets
+    // Confirmed object offsets (shared by both variants)
     constexpr std::uintptr_t kServerBaseSessionOffset = 0xE8;   // GameServerBase + 0xE8 -> ServerGameSession*
     constexpr std::uintptr_t kSessionPlayersOffset = 0x670;     // ServerGameSession + 0x670 -> Player array
     constexpr std::uintptr_t kSessionPlayerCountOffset = 0x678; // ServerGameSession + 0x678 -> player count
     constexpr std::size_t kPlayerEntryStride = 0x78;
     constexpr std::uintptr_t kPlayerEntryControllerOffset = 0x08; // ServerPlayerController*
 
-    // TransformComponentState offsets
+    // TransformComponentState offsets (shared by both variants)
     constexpr std::uintptr_t kLocalRotationOffset = 0x60;
     constexpr std::uintptr_t kLocalPositionOffset = 0x70;
     constexpr std::uintptr_t kWorldRotationOffset = 0xC0;
     constexpr std::uintptr_t kWorldPositionOffset = 0xD0;
 
     Hook s_loadingCompleteHook;
+    std::atomic<const CoreGameVariant *> s_activeVariant{nullptr};
+    std::atomic<void *> s_activeModuleBase{nullptr};
     std::atomic<void *> s_cachedSession{nullptr};
-    std::atomic<bool> s_initialized{false};
     std::atomic<bool> s_missingModuleLogged{false};
 
     Logger &GetPlayerLogger()
@@ -61,16 +93,29 @@ namespace
         return true;
     }
 
+    const CoreGameVariant *FindLoadedVariant()
+    {
+        for (const CoreGameVariant &variant : kCoreGameVariants)
+        {
+            if (ModuleHelper::GetModuleBase(variant.moduleName) != nullptr)
+                return &variant;
+        }
+        return nullptr;
+    }
+
     std::uintptr_t ResolveCoreGameAddress(std::uintptr_t rva)
     {
-        void *base = ModuleHelper::GetModuleBase(kCoreGameModule);
-        if (base == nullptr)
+        void *base = s_activeModuleBase.load();
+        if (base == nullptr || rva == 0)
         {
-            if (!s_missingModuleLogged.exchange(true))
+            const CoreGameVariant *variant = s_activeVariant.load();
+            if (variant == nullptr)
             {
-                GetPlayerLogger().Warn(
-                    "Module %s is not loaded; avatar access is unavailable",
-                    kCoreGameModule);
+                if (!s_missingModuleLogged.exchange(true))
+                {
+                    GetPlayerLogger().Warn(
+                        "No supported coregame module (rmdwin10/rmdwin7) is loaded; avatar access is unavailable");
+                }
             }
             return 0;
         }
@@ -125,24 +170,36 @@ namespace
     }
 }
 
-bool PlayerAvatar::Initialize()
+bool PlayerAvatar::InstallHooks()
 {
-    if (s_initialized.load())
+    if (s_loadingCompleteHook.IsCreated())
         return true;
 
     Logger &logger = GetPlayerLogger();
 
-    if (!Hook::Initialize())
+    const CoreGameVariant *variant = FindLoadedVariant();
+    if (variant == nullptr)
     {
-        logger.Error("Failed to initialize MinHook for PlayerAvatar");
+        logger.Error(
+            "No supported coregame module (%s or %s) is loaded; player avatar hooks cannot be installed",
+            kCoreGameVariants[0].moduleName,
+            kCoreGameVariants[1].moduleName);
         return false;
     }
 
-    void *target = reinterpret_cast<void *>(ResolveCoreGameAddress(kServerLoadingCompleteRva));
-    if (target == nullptr)
+    void *base = ModuleHelper::GetModuleBase(variant->moduleName);
+    s_activeVariant.store(variant);
+    s_activeModuleBase.store(base);
+
+    void *target = reinterpret_cast<void *>(
+        ResolveCoreGameAddress(variant->serverLoadingCompleteRva));
+    if (target == nullptr || !MemoryDumper::IsReadable(target, 1))
     {
-        logger.Error("Failed to resolve ServerGameSession::serverLoadingComplete");
-        Hook::Uninitialize();
+        logger.Error(
+            "Failed to resolve ServerGameSession::serverLoadingComplete in %s",
+            variant->moduleName);
+        s_activeVariant.store(nullptr);
+        s_activeModuleBase.store(nullptr);
         return false;
     }
 
@@ -154,37 +211,35 @@ bool PlayerAvatar::Initialize()
             "Failed to hook ServerGameSession::serverLoadingComplete at %p: %s",
             target,
             s_loadingCompleteHook.GetLastStatusString());
-        Hook::Uninitialize();
+        s_activeVariant.store(nullptr);
+        s_activeModuleBase.store(nullptr);
         return false;
     }
 
-    s_initialized.store(true);
     logger.Info(
-        "PlayerAvatar initialized; serverLoadingComplete hooked at %p",
+        "PlayerAvatar hooks installed using %s; serverLoadingComplete hooked at %p",
+        variant->moduleName,
         target);
     return true;
 }
 
-void PlayerAvatar::Shutdown()
+void PlayerAvatar::RemoveHooks()
 {
-    if (!s_initialized.exchange(false))
-        return;
-
     s_loadingCompleteHook.Remove();
+    s_activeVariant.store(nullptr);
+    s_activeModuleBase.store(nullptr);
     s_cachedSession.store(nullptr);
-    Hook::Uninitialize();
-    GetPlayerLogger().Info("PlayerAvatar shut down");
-}
-
-bool PlayerAvatar::IsInitialized()
-{
-    return s_initialized.load();
+    GetPlayerLogger().Info("PlayerAvatar hooks removed");
 }
 
 void* PlayerAvatar::GetServerGameSession()
 {
+    const CoreGameVariant *variant = s_activeVariant.load();
+    if (variant == nullptr)
+        return nullptr;
+
     const std::uintptr_t globalAddress =
-        ResolveCoreGameAddress(kGameServerBaseRva);
+        ResolveCoreGameAddress(variant->gameServerBaseRva);
 
     if (globalAddress != 0)
     {
@@ -214,8 +269,12 @@ void* PlayerAvatar::GetAvatarEntity()
     if (session == nullptr)
         return nullptr;
 
-    void *functionAddress =
-        reinterpret_cast<void *>(ResolveCoreGameAddress(kSinglePlayerAvatarRva));
+    const CoreGameVariant *variant = s_activeVariant.load();
+    if (variant == nullptr)
+        return nullptr;
+
+    void *functionAddress = reinterpret_cast<void *>(
+        ResolveCoreGameAddress(variant->singlePlayerAvatarRva));
 
     if (functionAddress != nullptr &&
         MemoryDumper::IsReadable(functionAddress, 1))
@@ -247,8 +306,8 @@ void* PlayerAvatar::GetAvatarEntity()
         return nullptr;
     }
 
-    void *controllerAvatarAddress =
-        reinterpret_cast<void *>(ResolveCoreGameAddress(kPlayerAvatarObjectRva));
+    void *controllerAvatarAddress = reinterpret_cast<void *>(
+        ResolveCoreGameAddress(variant->playerAvatarObjectRva));
 
     if (controllerAvatarAddress == nullptr ||
         !MemoryDumper::IsReadable(controllerAvatarAddress, 1))
@@ -289,8 +348,12 @@ void* PlayerAvatar::GetTransformComponent()
     if (entity == nullptr)
         return nullptr;
 
-    void *typeIdFunctionAddress =
-        reinterpret_cast<void *>(ResolveCoreGameAddress(kTransformTypeIdRva));
+    const CoreGameVariant *variant = s_activeVariant.load();
+    if (variant == nullptr)
+        return nullptr;
+
+    void *typeIdFunctionAddress = reinterpret_cast<void *>(
+        ResolveCoreGameAddress(variant->transformTypeIdRva));
 
     if (typeIdFunctionAddress == nullptr ||
         !MemoryDumper::IsReadable(typeIdFunctionAddress, 1))
@@ -305,7 +368,7 @@ void* PlayerAvatar::GetTransformComponent()
     const std::uint32_t transformTypeId = getTypeId();
 
     const std::uintptr_t gotSlotAddress =
-        ResolveCoreGameAddress(kGetComponentByTypeIdGotRva);
+        ResolveCoreGameAddress(variant->getComponentByTypeIdGotRva);
 
     if (gotSlotAddress == 0)
         return nullptr;
@@ -373,8 +436,15 @@ bool PlayerAvatar::Teleport(const SIMDTransform &newTransform)
         return false;
     }
 
-    void *teleportAddress =
-        reinterpret_cast<void *>(ResolveCoreGameAddress(kTeleportRva));
+    const CoreGameVariant *variant = s_activeVariant.load();
+    if (variant == nullptr)
+    {
+        logger.Error("Teleport failed: no active coregame variant");
+        return false;
+    }
+
+    void *teleportAddress = reinterpret_cast<void *>(
+        ResolveCoreGameAddress(variant->teleportRva));
 
     if (teleportAddress == nullptr ||
         !MemoryDumper::IsReadable(teleportAddress, 1))
@@ -416,8 +486,15 @@ bool PlayerAvatar::TeleportTo(float x, float y, float z, float yawDegrees)
         return false;
     }
 
-    void *handleTeleportAddress =
-        reinterpret_cast<void *>(ResolveCoreGameAddress(kHandleTeleportRva));
+    const CoreGameVariant *variant = s_activeVariant.load();
+    if (variant == nullptr)
+    {
+        logger.Error("TeleportTo failed: no active coregame variant");
+        return false;
+    }
+
+    void *handleTeleportAddress = reinterpret_cast<void *>(
+        ResolveCoreGameAddress(variant->handleTeleportRva));
 
     if (handleTeleportAddress == nullptr ||
         !MemoryDumper::IsReadable(handleTeleportAddress, 1))
@@ -485,3 +562,6 @@ void PlayerAvatar::Detour_ServerLoadingComplete(void *serverGameSession)
             "serverLoadingComplete original trampoline is null");
     }
 }
+
+// Registration lives with the module itself.
+HOOK_REGISTER(PlayerAvatar)
