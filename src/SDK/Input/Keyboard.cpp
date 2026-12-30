@@ -1,4 +1,4 @@
-#include "SDK/Input/Input.h"
+#include "SDK/Input/Keyboard.h"
 
 #include <atomic>
 #include <map>
@@ -12,12 +12,6 @@ namespace
 
     std::atomic<bool> g_keyPressedState[256]{};
     std::atomic<bool> g_keyReleasedState[256]{};
-    std::atomic<bool> g_buttonPressedState[8]{};
-    std::atomic<bool> g_buttonReleasedState[8]{};
-
-    std::mutex g_mousePositionMutex;
-    bool g_hasPreviousPosition = false;
-    POINT g_previousPosition{};
 
     std::mutex g_comboStateMutex;
     std::map<KeyCombo, bool> g_comboPressedState;
@@ -27,12 +21,6 @@ namespace
     {
         return virtualKey >= kMinVirtualKey &&
                virtualKey <= kMaxVirtualKey;
-    }
-
-    bool IsVirtualButtonValid(int virtualButton)
-    {
-        return virtualButton >= VK_LBUTTON &&
-               virtualButton <= VK_XBUTTON2;
     }
 
     bool ReadVirtualKeyDown(int virtualKey)
@@ -253,129 +241,4 @@ void Keyboard::Reset()
     std::lock_guard<std::mutex> lock(g_comboStateMutex);
     g_comboPressedState.clear();
     g_comboReleasedState.clear();
-}
-
-bool Mouse::IsButtonDown(MouseButton button)
-{
-    try
-    {
-        const int virtualButton = static_cast<int>(button);
-        return IsVirtualButtonValid(virtualButton) &&
-               ReadVirtualKeyDown(virtualButton);
-    }
-    catch (...)
-    {
-        return false;
-    }
-}
-
-bool Mouse::IsButtonUp(MouseButton button)
-{
-    try
-    {
-        const int virtualButton = static_cast<int>(button);
-        return IsVirtualButtonValid(virtualButton) &&
-               !ReadVirtualKeyDown(virtualButton);
-    }
-    catch (...)
-    {
-        return false;
-    }
-}
-
-bool Mouse::IsButtonPressed(MouseButton button)
-{
-    try
-    {
-        const int virtualButton = static_cast<int>(button);
-        if (!IsVirtualButtonValid(virtualButton))
-            return false;
-
-        return ReadEdge(
-            g_buttonPressedState,
-            virtualButton,
-            ReadVirtualKeyDown(virtualButton));
-    }
-    catch (...)
-    {
-        return false;
-    }
-}
-
-bool Mouse::IsButtonReleased(MouseButton button)
-{
-    try
-    {
-        const int virtualButton = static_cast<int>(button);
-        if (!IsVirtualButtonValid(virtualButton))
-            return false;
-
-        return ReadReleaseEdge(
-            g_buttonReleasedState,
-            virtualButton,
-            ReadVirtualKeyDown(virtualButton));
-    }
-    catch (...)
-    {
-        return false;
-    }
-}
-
-bool Mouse::GetPosition(int &x, int &y)
-{
-    try
-    {
-        POINT position{};
-        if (!GetCursorPos(&position))
-            return false;
-
-        x = position.x;
-        y = position.y;
-        return true;
-    }
-    catch (...)
-    {
-        return false;
-    }
-}
-
-bool Mouse::GetPositionDelta(int &deltaX, int &deltaY)
-{
-    try
-    {
-        POINT position{};
-        if (!GetCursorPos(&position))
-            return false;
-
-        std::lock_guard<std::mutex> lock(g_mousePositionMutex);
-        if (!g_hasPreviousPosition)
-        {
-            g_previousPosition = position;
-            g_hasPreviousPosition = true;
-            deltaX = 0;
-            deltaY = 0;
-            return true;
-        }
-
-        deltaX = position.x - g_previousPosition.x;
-        deltaY = position.y - g_previousPosition.y;
-        g_previousPosition = position;
-        return true;
-    }
-    catch (...)
-    {
-        return false;
-    }
-}
-
-void Mouse::Reset()
-{
-    for (int i = 0; i < 8; ++i)
-    {
-        g_buttonPressedState[i].store(false, std::memory_order_release);
-        g_buttonReleasedState[i].store(false, std::memory_order_release);
-    }
-
-    std::lock_guard<std::mutex> lock(g_mousePositionMutex);
-    g_hasPreviousPosition = false;
 }

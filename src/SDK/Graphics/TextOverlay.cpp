@@ -80,6 +80,7 @@ namespace
         bool drawResultLogged = false;
         bool textFormatErrorLogged = false;
         bool drawErrorLogged = false;
+        bool fontLogged = false;
     };
 
     struct DummySwapChain
@@ -133,9 +134,12 @@ namespace
     std::atomic<bool> g_presentSeen{false};
     std::atomic<bool> g_present1Seen{false};
 
-    // First direct D3D12 command queue observed in the process. D3D11On12 will
-    // share it so overlay rendering is ordered before the game's Present call.
-    std::atomic<ID3D12CommandQueue *> g_capturedCommandQueue{nullptr};
+    // Most recent direct D3D12 command queue observed in the process.
+    // D3D11On12 shares it so overlay rendering is ordered after the game's
+    // frame commands and before the swap chain Present call.
+    std::mutex g_capturedQueueMutex;
+    ID3D12CommandQueue *g_capturedCommandQueue = nullptr;
+    std::atomic<ID3D12CommandQueue *> g_capturedQueueFast{nullptr};
 
     Logger &GetOverlayLogger()
     {
@@ -178,6 +182,91 @@ namespace
             length);
         result.pop_back(); // Remove the trailing null terminator
         return result;
+    }
+
+    std::string WideToUtf8(const wchar_t *text)
+    {
+        if (text == nullptr || text[0] == L'\0')
+            return std::string();
+
+        const int length = WideCharToMultiByte(
+            CP_UTF8,
+            0,
+            text,
+            -1,
+            nullptr,
+            0,
+            nullptr,
+            nullptr);
+        if (length <= 1)
+            return std::string();
+
+        std::string result(static_cast<std::size_t>(length), '\0');
+        WideCharToMultiByte(
+            CP_UTF8,
+            0,
+            text,
+            -1,
+            result.data(),
+            length,
+            nullptr,
+            nullptr);
+        result.pop_back();
+        return result;
+    }
+
+    ID3D12CommandQueue *AcquireCapturedQueue()
+    {
+        std::lock_guard<std::mutex> lock(g_capturedQueueMutex);
+        if (g_capturedCommandQueue != nullptr)
+            g_capturedCommandQueue->AddRef();
+        return g_capturedCommandQueue;
+    }
+
+    void ReleaseCapturedQueue()
+    {
+        ID3D12CommandQueue *captured = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(g_capturedQueueMutex);
+            captured = g_capturedCommandQueue;
+            g_capturedCommandQueue = nullptr;
+            g_capturedQueueFast.store(nullptr, std::memory_order_release);
+        }
+        SafeRelease(captured);
+    }
+
+    void UpdateCapturedQueue(ID3D12CommandQueue *queue)
+    {
+        if (queue == nullptr)
+            return;
+
+        if (g_capturedQueueFast.load(std::memory_order_acquire) == queue)
+            return;
+
+        const D3D12_COMMAND_QUEUE_DESC description = queue->GetDesc();
+        if (description.Type != D3D12_COMMAND_LIST_TYPE_DIRECT)
+            return;
+
+        bool changed = false;
+        {
+            std::lock_guard<std::mutex> lock(g_capturedQueueMutex);
+            if (g_capturedCommandQueue != queue)
+            {
+                queue->AddRef();
+                ID3D12CommandQueue *previous = g_capturedCommandQueue;
+                g_capturedCommandQueue = queue;
+                g_capturedQueueFast.store(queue, std::memory_order_release);
+                SafeRelease(previous);
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            GetOverlayLogger().Info(
+                "Captured Direct3D 12 command queue %p",
+                static_cast<void *>(queue));
+        }
     }
 
     bool EnsureFactories()
@@ -287,6 +376,7 @@ namespace
         g_renderer.drawResultLogged = false;
         g_renderer.textFormatErrorLogged = false;
         g_renderer.drawErrorLogged = false;
+        g_renderer.fontLogged = false;
         g_renderer.swapChainFormat = DXGI_FORMAT_UNKNOWN;
     }
 
@@ -392,8 +482,8 @@ namespace
         backend.device = device;
 
         // Prefer the game's own direct queue so D3D11On12 work is submitted in
-        // order before the swap chain Present call.
-        ID3D12CommandQueue *captured = g_capturedCommandQueue.load();
+        // order after the game's frame and before the swap chain Present call.
+        ID3D12CommandQueue *captured = AcquireCapturedQueue();
         if (captured != nullptr)
         {
             ID3D12Device *queueDevice = nullptr;
@@ -402,15 +492,20 @@ namespace
                 reinterpret_cast<void **>(&queueDevice));
             if (SUCCEEDED(deviceStatus) && queueDevice == device)
             {
-                captured->AddRef();
                 backend.queue = captured;
                 backend.ownsQueue = false;
+                captured = nullptr; // Ownership transferred to backend.
+                logger.Info(
+                    "Text overlay will submit work on the game's Direct3D 12 command queue");
             }
             SafeRelease(queueDevice);
+            SafeRelease(captured);
         }
 
         if (backend.queue == nullptr)
         {
+            logger.Warn(
+                "No game Direct3D 12 command queue captured; using a dedicated overlay queue");
             if (!CreateDx12QueueAndFence(backend))
             {
                 if (!g_renderer.dx12BackendErrorLogged)
@@ -702,23 +797,94 @@ namespace
         SafeRelease(g_renderer.textFormat);
         g_renderer.textFormatSize = 0.0f;
 
-        const wchar_t *families[] = {L"Consolas", L"Segoe UI", L"Arial"};
-        HRESULT hr = E_FAIL;
-        for (const wchar_t *family : families)
+        std::wstring chosenFamily;
+        IDWriteFontCollection *collection = nullptr;
+        if (SUCCEEDED(g_renderer.dwriteFactory->GetSystemFontCollection(
+                &collection,
+                FALSE)) &&
+            collection != nullptr)
         {
-            hr = g_renderer.dwriteFactory->CreateTextFormat(
-                family,
-                nullptr,
-                DWRITE_FONT_WEIGHT_NORMAL,
-                DWRITE_FONT_STYLE_NORMAL,
-                DWRITE_FONT_STRETCH_NORMAL,
-                fontSize,
-                L"en-us",
-                &g_renderer.textFormat);
-            if (SUCCEEDED(hr) && g_renderer.textFormat != nullptr)
-                break;
-            SafeRelease(g_renderer.textFormat);
+            const wchar_t *preferred[] = {
+                L"Consolas",
+                L"Segoe UI",
+                L"Arial",
+                L"Tahoma",
+            };
+            for (const wchar_t *family : preferred)
+            {
+                BOOL exists = FALSE;
+                UINT32 familyIndex = 0;
+                if (SUCCEEDED(collection->FindFamilyName(
+                        family,
+                        &familyIndex,
+                        &exists)) &&
+                    exists)
+                {
+                    chosenFamily = family;
+                    break;
+                }
+            }
+
+            if (chosenFamily.empty() &&
+                collection->GetFontFamilyCount() > 0)
+            {
+                IDWriteFontFamily *family = nullptr;
+                if (SUCCEEDED(collection->GetFontFamily(0, &family)) &&
+                    family != nullptr)
+                {
+                    IDWriteLocalizedStrings *names = nullptr;
+                    if (SUCCEEDED(family->GetFamilyNames(&names)) &&
+                        names != nullptr)
+                    {
+                        UINT32 nameIndex = 0;
+                        BOOL nameExists = FALSE;
+                        if (FAILED(names->FindLocaleName(
+                                L"en-us",
+                                &nameIndex,
+                                &nameExists)) ||
+                            !nameExists)
+                        {
+                            nameIndex = 0;
+                        }
+
+                        UINT32 nameLength = 0;
+                        if (SUCCEEDED(names->GetStringLength(
+                                nameIndex,
+                                &nameLength)) &&
+                            nameLength > 0)
+                        {
+                            std::wstring familyName(
+                                static_cast<std::size_t>(nameLength) + 1,
+                                L'\0');
+                            if (SUCCEEDED(names->GetString(
+                                    nameIndex,
+                                    familyName.data(),
+                                    nameLength + 1)))
+                            {
+                                familyName.resize(nameLength);
+                                chosenFamily = familyName;
+                            }
+                        }
+                        names->Release();
+                    }
+                    family->Release();
+                }
+            }
+            collection->Release();
         }
+
+        if (chosenFamily.empty())
+            chosenFamily = L"Arial";
+
+        const HRESULT hr = g_renderer.dwriteFactory->CreateTextFormat(
+            chosenFamily.c_str(),
+            nullptr,
+            DWRITE_FONT_WEIGHT_NORMAL,
+            DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL,
+            fontSize,
+            L"en-us",
+            &g_renderer.textFormat);
 
         if (FAILED(hr) || g_renderer.textFormat == nullptr)
         {
@@ -738,6 +904,16 @@ namespace
         g_renderer.textFormat->SetParagraphAlignment(
             DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
         g_renderer.textFormatSize = fontSize;
+
+        if (!g_renderer.fontLogged)
+        {
+            const std::string familyUtf8 = WideToUtf8(chosenFamily.c_str());
+            GetOverlayLogger().Info(
+                "DirectWrite text format uses font '%s' at %.1fpx",
+                familyUtf8.c_str(),
+                fontSize);
+            g_renderer.fontLogged = true;
+        }
     }
 
     HRESULT DrawOverlayText(
@@ -1082,24 +1258,7 @@ namespace
         UINT numCommandLists,
         ID3D12CommandList *const *commandLists)
     {
-        if (queue != nullptr &&
-            g_capturedCommandQueue.load(std::memory_order_relaxed) == nullptr)
-        {
-            const D3D12_COMMAND_QUEUE_DESC description = queue->GetDesc();
-            if (description.Type == D3D12_COMMAND_LIST_TYPE_DIRECT)
-            {
-                queue->AddRef();
-                ID3D12CommandQueue *expected = nullptr;
-                if (!g_capturedCommandQueue.compare_exchange_strong(
-                        expected,
-                        queue,
-                        std::memory_order_acq_rel,
-                        std::memory_order_relaxed))
-                {
-                    queue->Release();
-                }
-            }
-        }
+        UpdateCapturedQueue(queue);
 
         const ExecuteCommandListsFn original =
             g_executeCommandListsHook.GetOriginal<ExecuteCommandListsFn>();
@@ -1377,9 +1536,7 @@ void TextOverlay::RemoveHooks()
 
     ReleaseAllResources();
 
-    ID3D12CommandQueue *captured =
-        g_capturedCommandQueue.exchange(nullptr);
-    SafeRelease(captured);
+    ReleaseCapturedQueue();
 
     g_presentSeen.store(false);
     g_present1Seen.store(false);

@@ -140,6 +140,7 @@ void Logger::Log(const LogLevel level, const char* message, va_list args)
     
     fprintf(logInstance, "[%s - %s %s] %s:", buffer, plugin_name, logger_name, level_prefix);
     vfprintf(logInstance, message, args);
+    fprintf(logInstance, "\n");
 
     va_end(args);
     fflush(logInstance);
