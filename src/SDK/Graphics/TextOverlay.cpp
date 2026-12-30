@@ -9,8 +9,8 @@
 #include <d2d1_1.h>
 #include <d2d1helper.h>
 #include <d3d11.h>
-#include <d3d11on12.h>
 #include <d3d12.h>
+#include <d3dcompiler.h>
 #include <dwrite.h>
 #include <dxgi.h>
 #include <dxgi1_4.h>
@@ -20,6 +20,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -41,8 +42,8 @@ namespace
     struct Dx12Frame
     {
         ID3D12Resource *resource = nullptr;
-        ID3D11Texture2D *wrappedTexture = nullptr;
-        ID2D1Bitmap1 *bitmap = nullptr;
+        ID3D12CommandAllocator *commandAllocator = nullptr;
+        UINT64 fenceValue = 0;
     };
 
     struct Dx12Backend
@@ -50,14 +51,32 @@ namespace
         ID3D12Device *device = nullptr;
         ID3D12CommandQueue *queue = nullptr;
         bool ownsQueue = false;
-        ID3D11Device *device11 = nullptr;
-        ID3D11DeviceContext *context11 = nullptr;
-        ID3D11On12Device *device11on12 = nullptr;
-        ID2D1Device *d2dDevice = nullptr;
-        ID2D1DeviceContext *d2dContext = nullptr;
+        ID3D12GraphicsCommandList *commandList = nullptr;
         ID3D12Fence *fence = nullptr;
         HANDLE fenceEvent = nullptr;
-        UINT64 fenceValue = 0;
+        UINT64 nextFenceValue = 0;
+        ID3D12RootSignature *rootSignature = nullptr;
+        ID3D12PipelineState *pipelineState = nullptr;
+        ID3D12DescriptorHeap *rtvHeap = nullptr;
+        UINT rtvDescriptorSize = 0;
+        ID3D12DescriptorHeap *srvHeap = nullptr;
+        UINT srvDescriptorSize = 0;
+        D3D12_CPU_DESCRIPTOR_HANDLE srvCpuHandle{};
+        D3D12_GPU_DESCRIPTOR_HANDLE srvGpuHandle{};
+
+        ID3D12Resource *textTexture = nullptr;
+        ID3D12Resource *textUpload = nullptr;
+        UINT textWidth = 0;
+        UINT textHeight = 0;
+        UINT textUploadRowPitch = 0;
+        D3D12_RESOURCE_STATES textState = D3D12_RESOURCE_STATE_COMMON;
+        std::wstring cachedText;
+        float cachedFontSize = 0.0f;
+        bool textDirty = true;
+
+        UINT bufferWidth = 0;
+        UINT bufferHeight = 0;
+        DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
         Dx12Frame frames[kMaxDx12Frames];
     };
 
@@ -318,25 +337,60 @@ namespace
         return true;
     }
 
-    void ReleaseDx12Frames()
+    void ReleaseDx12RenderTargets()
     {
         for (UINT i = 0; i < kMaxDx12Frames; ++i)
         {
-            SafeRelease(g_renderer.dx12.frames[i].bitmap);
-            SafeRelease(g_renderer.dx12.frames[i].wrappedTexture);
             SafeRelease(g_renderer.dx12.frames[i].resource);
+            g_renderer.dx12.frames[i].fenceValue = 0;
         }
+    }
+
+    void ReleaseDx12Frames()
+    {
+        ReleaseDx12RenderTargets();
+        for (UINT i = 0; i < kMaxDx12Frames; ++i)
+            SafeRelease(g_renderer.dx12.frames[i].commandAllocator);
+    }
+
+    bool WaitForDx12FenceValue(UINT64 value, DWORD timeoutMs = 1000)
+    {
+        Dx12Backend &backend = g_renderer.dx12;
+        if (value == 0)
+            return true;
+        if (backend.fence == nullptr || backend.fenceEvent == nullptr)
+            return false;
+        if (backend.fence->GetCompletedValue() >= value)
+            return true;
+        if (FAILED(backend.fence->SetEventOnCompletion(value, backend.fenceEvent)))
+            return false;
+        return WaitForSingleObject(backend.fenceEvent, timeoutMs) == WAIT_OBJECT_0;
+    }
+
+    bool WaitForDx12Gpu(DWORD timeoutMs = 1000)
+    {
+        UINT64 highest = 0;
+        for (UINT i = 0; i < kMaxDx12Frames; ++i)
+        {
+            if (g_renderer.dx12.frames[i].fenceValue > highest)
+                highest = g_renderer.dx12.frames[i].fenceValue;
+        }
+        return WaitForDx12FenceValue(highest, timeoutMs);
     }
 
     void ReleaseDx12Backend()
     {
+        // Make sure the GPU is done with overlay resources before releasing them.
+        WaitForDx12Gpu(500);
         ReleaseDx12Frames();
 
-        SafeRelease(g_renderer.dx12.d2dContext);
-        SafeRelease(g_renderer.dx12.d2dDevice);
-        SafeRelease(g_renderer.dx12.device11on12);
-        SafeRelease(g_renderer.dx12.context11);
-        SafeRelease(g_renderer.dx12.device11);
+        SafeRelease(g_renderer.dx12.textUpload);
+        SafeRelease(g_renderer.dx12.textTexture);
+        SafeRelease(g_renderer.dx12.commandList);
+        SafeRelease(g_renderer.dx12.pipelineState);
+        SafeRelease(g_renderer.dx12.rootSignature);
+        SafeRelease(g_renderer.dx12.rtvHeap);
+        SafeRelease(g_renderer.dx12.srvHeap);
 
         if (g_renderer.dx12.fenceEvent != nullptr)
         {
@@ -347,15 +401,28 @@ namespace
         SafeRelease(g_renderer.dx12.queue);
         SafeRelease(g_renderer.dx12.device);
         g_renderer.dx12.ownsQueue = false;
-        g_renderer.dx12.fenceValue = 0;
+        g_renderer.dx12.nextFenceValue = 0;
+        g_renderer.dx12.rtvDescriptorSize = 0;
+        g_renderer.dx12.srvDescriptorSize = 0;
+        g_renderer.dx12.srvCpuHandle = {};
+        g_renderer.dx12.srvGpuHandle = {};
+        g_renderer.dx12.textWidth = 0;
+        g_renderer.dx12.textHeight = 0;
+        g_renderer.dx12.textUploadRowPitch = 0;
+        g_renderer.dx12.textState = D3D12_RESOURCE_STATE_COMMON;
+        g_renderer.dx12.cachedText.clear();
+        g_renderer.dx12.cachedFontSize = 0.0f;
+        g_renderer.dx12.textDirty = true;
+        g_renderer.dx12.bufferWidth = 0;
+        g_renderer.dx12.bufferHeight = 0;
+        g_renderer.dx12.format = DXGI_FORMAT_UNKNOWN;
     }
 
     void ReleaseRenderTargetResources()
     {
+        WaitForDx12Gpu(500);
         SafeRelease(g_renderer.dx11Target);
-        ReleaseDx12Frames();
-        if (g_renderer.dx12.d2dContext != nullptr)
-            g_renderer.dx12.d2dContext->SetTarget(nullptr);
+        ReleaseDx12RenderTargets();
         g_renderer.swapChain = nullptr;
         g_renderer.swapChainIsDx12 = false;
     }
@@ -452,8 +519,15 @@ namespace
             return false;
 
         backend.ownsQueue = true;
+        return true;
+    }
 
-        hr = backend.device->CreateFence(
+    bool EnsureDx12FenceAndEvent(Dx12Backend &backend)
+    {
+        if (backend.fence != nullptr && backend.fenceEvent != nullptr)
+            return true;
+
+        const HRESULT hr = backend.device->CreateFence(
             0,
             D3D12_FENCE_FLAG_NONE,
             __uuidof(ID3D12Fence),
@@ -465,13 +539,299 @@ namespace
         return backend.fenceEvent != nullptr;
     }
 
+    const char *GetOverlayShaderSource()
+    {
+        return
+            "cbuffer Params : register(b0)\n"
+            "{\n"
+            "    float4 rect;\n"
+            "    float4 color;\n"
+            "    float4 viewport;\n"
+            "};\n"
+            "Texture2D overlayTexture : register(t0);\n"
+            "SamplerState overlaySampler : register(s0);\n"
+            "struct VSOut\n"
+            "{\n"
+            "    float4 position : SV_POSITION;\n"
+            "    float2 uv : TEXCOORD0;\n"
+            "};\n"
+            "VSOut VSMain(uint vertexId : SV_VertexID)\n"
+            "{\n"
+            "    float2 corner = float2(\n"
+            "        (vertexId == 1 || vertexId == 3 || vertexId == 4) ? 1.0 : 0.0,\n"
+            "        (vertexId == 2 || vertexId == 4 || vertexId == 5) ? 1.0 : 0.0);\n"
+            "    float2 pixel = rect.xy + corner * rect.zw;\n"
+            "    float2 ndc = float2(\n"
+            "        pixel.x / viewport.x * 2.0 - 1.0,\n"
+            "        1.0 - pixel.y / viewport.y * 2.0);\n"
+            "    VSOut output;\n"
+            "    output.position = float4(ndc, 0.0, 1.0);\n"
+            "    output.uv = corner;\n"
+            "    return output;\n"
+            "}\n"
+            "float4 PSMain(VSOut input) : SV_TARGET\n"
+            "{\n"
+            "    float mask = overlayTexture.Sample(overlaySampler, input.uv).r;\n"
+            "    return float4(color.rgb, color.a * mask);\n"
+            "}\n";
+    }
+
+    typedef HRESULT(WINAPI *D3DCompileProc)(
+        LPCVOID,
+        SIZE_T,
+        LPCSTR,
+        const D3D_SHADER_MACRO *,
+        ID3DInclude *,
+        LPCSTR,
+        LPCSTR,
+        UINT,
+        UINT,
+        ID3DBlob **,
+        ID3DBlob **);
+
+    bool CreateDx12Pipeline(Dx12Backend &backend)
+    {
+        Logger &logger = GetOverlayLogger();
+
+        D3D12_ROOT_PARAMETER parameters[2]{};
+        parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+        parameters[0].Constants.ShaderRegister = 0;
+        parameters[0].Constants.RegisterSpace = 0;
+        parameters[0].Constants.Num32BitValues = 12;
+        parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+
+        D3D12_DESCRIPTOR_RANGE descriptorRange{};
+        descriptorRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        descriptorRange.NumDescriptors = 1;
+        descriptorRange.BaseShaderRegister = 0;
+        descriptorRange.RegisterSpace = 0;
+        descriptorRange.OffsetInDescriptorsFromTableStart = 0;
+
+        parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        parameters[1].DescriptorTable.NumDescriptorRanges = 1;
+        parameters[1].DescriptorTable.pDescriptorRanges = &descriptorRange;
+        parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
+        D3D12_STATIC_SAMPLER_DESC sampler{};
+        sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_POINT;
+        sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        sampler.MipLODBias = 0.0f;
+        sampler.MaxAnisotropy = 1;
+        sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+        sampler.BorderColor = D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK;
+        sampler.MinLOD = 0.0f;
+        sampler.MaxLOD = D3D12_FLOAT32_MAX;
+        sampler.ShaderRegister = 0;
+        sampler.RegisterSpace = 0;
+        sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+
+        D3D12_ROOT_SIGNATURE_DESC rootDescription{};
+        rootDescription.NumParameters = 2;
+        rootDescription.pParameters = parameters;
+        rootDescription.NumStaticSamplers = 1;
+        rootDescription.pStaticSamplers = &sampler;
+        rootDescription.Flags = D3D12_ROOT_SIGNATURE_FLAG_NONE;
+
+        ID3DBlob *signatureBlob = nullptr;
+        ID3DBlob *errorBlob = nullptr;
+        HRESULT hr = D3D12SerializeRootSignature(
+            &rootDescription,
+            D3D_ROOT_SIGNATURE_VERSION_1,
+            &signatureBlob,
+            &errorBlob);
+        if (FAILED(hr) || signatureBlob == nullptr)
+        {
+            if (!g_renderer.dx12BackendErrorLogged)
+            {
+                logger.Warn(
+                    "D3D12SerializeRootSignature failed (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx12BackendErrorLogged = true;
+            }
+            SafeRelease(errorBlob);
+            SafeRelease(signatureBlob);
+            return false;
+        }
+        SafeRelease(errorBlob);
+
+        hr = backend.device->CreateRootSignature(
+            0,
+            signatureBlob->GetBufferPointer(),
+            signatureBlob->GetBufferSize(),
+            __uuidof(ID3D12RootSignature),
+            reinterpret_cast<void **>(&backend.rootSignature));
+        signatureBlob->Release();
+        if (FAILED(hr) || backend.rootSignature == nullptr)
+        {
+            if (!g_renderer.dx12BackendErrorLogged)
+            {
+                logger.Warn(
+                    "CreateRootSignature failed (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx12BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        HMODULE compilerModule = LoadLibraryW(L"d3dcompiler_47.dll");
+        if (compilerModule == nullptr)
+        {
+            if (!g_renderer.dx12BackendErrorLogged)
+            {
+                logger.Warn("d3dcompiler_47.dll could not be loaded");
+                g_renderer.dx12BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        D3DCompileProc compile = nullptr;
+        FARPROC compileAddress = GetProcAddress(compilerModule, "D3DCompile");
+        static_assert(sizeof(compile) == sizeof(compileAddress), "function pointer size");
+        std::memcpy(&compile, &compileAddress, sizeof(compile));
+        if (compile == nullptr)
+        {
+            if (!g_renderer.dx12BackendErrorLogged)
+            {
+                logger.Warn("D3DCompile could not be resolved");
+                g_renderer.dx12BackendErrorLogged = true;
+            }
+            FreeLibrary(compilerModule);
+            return false;
+        }
+
+        const char *shaderSource = GetOverlayShaderSource();
+        const SIZE_T shaderLength = std::strlen(shaderSource);
+
+        ID3DBlob *vertexShader = nullptr;
+        ID3DBlob *pixelShader = nullptr;
+        hr = compile(
+            shaderSource,
+            shaderLength,
+            "ControlOverlayShader",
+            nullptr,
+            nullptr,
+            "VSMain",
+            "vs_5_0",
+            D3DCOMPILE_OPTIMIZATION_LEVEL3,
+            0,
+            &vertexShader,
+            &errorBlob);
+        if (FAILED(hr) || vertexShader == nullptr)
+        {
+            if (!g_renderer.dx12BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to compile overlay vertex shader (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx12BackendErrorLogged = true;
+            }
+            SafeRelease(errorBlob);
+            SafeRelease(vertexShader);
+            FreeLibrary(compilerModule);
+            return false;
+        }
+        SafeRelease(errorBlob);
+
+        hr = compile(
+            shaderSource,
+            shaderLength,
+            "ControlOverlayShader",
+            nullptr,
+            nullptr,
+            "PSMain",
+            "ps_5_0",
+            D3DCOMPILE_OPTIMIZATION_LEVEL3,
+            0,
+            &pixelShader,
+            &errorBlob);
+        if (FAILED(hr) || pixelShader == nullptr)
+        {
+            if (!g_renderer.dx12BackendErrorLogged)
+            {
+                logger.Warn(
+                    "Failed to compile overlay pixel shader (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx12BackendErrorLogged = true;
+            }
+            SafeRelease(errorBlob);
+            SafeRelease(pixelShader);
+            SafeRelease(vertexShader);
+            FreeLibrary(compilerModule);
+            return false;
+        }
+        SafeRelease(errorBlob);
+        FreeLibrary(compilerModule);
+
+        D3D12_GRAPHICS_PIPELINE_STATE_DESC pipelineDescription{};
+        pipelineDescription.pRootSignature = backend.rootSignature;
+        pipelineDescription.VS.pShaderBytecode = vertexShader->GetBufferPointer();
+        pipelineDescription.VS.BytecodeLength = vertexShader->GetBufferSize();
+        pipelineDescription.PS.pShaderBytecode = pixelShader->GetBufferPointer();
+        pipelineDescription.PS.BytecodeLength = pixelShader->GetBufferSize();
+        pipelineDescription.BlendState.AlphaToCoverageEnable = FALSE;
+        pipelineDescription.BlendState.IndependentBlendEnable = FALSE;
+        D3D12_RENDER_TARGET_BLEND_DESC &renderTargetBlend =
+            pipelineDescription.BlendState.RenderTarget[0];
+        renderTargetBlend.BlendEnable = TRUE;
+        renderTargetBlend.LogicOpEnable = FALSE;
+        renderTargetBlend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+        renderTargetBlend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+        renderTargetBlend.BlendOp = D3D12_BLEND_OP_ADD;
+        renderTargetBlend.SrcBlendAlpha = D3D12_BLEND_ONE;
+        renderTargetBlend.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+        renderTargetBlend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+        renderTargetBlend.LogicOp = D3D12_LOGIC_OP_NOOP;
+        renderTargetBlend.RenderTargetWriteMask =
+            D3D12_COLOR_WRITE_ENABLE_ALL;
+        pipelineDescription.SampleMask = UINT_MAX;
+        pipelineDescription.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+        pipelineDescription.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+        pipelineDescription.RasterizerState.FrontCounterClockwise = FALSE;
+        pipelineDescription.RasterizerState.DepthClipEnable = TRUE;
+        pipelineDescription.DepthStencilState.DepthEnable = FALSE;
+        pipelineDescription.DepthStencilState.DepthWriteMask =
+            D3D12_DEPTH_WRITE_MASK_ZERO;
+        pipelineDescription.DepthStencilState.DepthFunc =
+            D3D12_COMPARISON_FUNC_ALWAYS;
+        pipelineDescription.DepthStencilState.StencilEnable = FALSE;
+        pipelineDescription.PrimitiveTopologyType =
+            D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+        pipelineDescription.NumRenderTargets = 1;
+        pipelineDescription.RTVFormats[0] = backend.format;
+        pipelineDescription.SampleDesc.Count = 1;
+
+        hr = backend.device->CreateGraphicsPipelineState(
+            &pipelineDescription,
+            __uuidof(ID3D12PipelineState),
+            reinterpret_cast<void **>(&backend.pipelineState));
+        vertexShader->Release();
+        pixelShader->Release();
+
+        if (FAILED(hr) || backend.pipelineState == nullptr)
+        {
+            if (!g_renderer.dx12BackendErrorLogged)
+            {
+                logger.Warn(
+                    "CreateGraphicsPipelineState failed (HRESULT 0x%08lX)",
+                    static_cast<unsigned long>(hr));
+                g_renderer.dx12BackendErrorLogged = true;
+            }
+            return false;
+        }
+
+        return true;
+    }
+
     bool EnsureDx12Backend(ID3D12Device *device)
     {
         Logger &logger = GetOverlayLogger();
         Dx12Backend &backend = g_renderer.dx12;
 
         if (backend.device != nullptr && backend.device == device &&
-            backend.d2dContext != nullptr)
+            backend.commandList != nullptr && backend.pipelineState != nullptr &&
+            backend.format == g_renderer.swapChainFormat)
         {
             return true;
         }
@@ -480,9 +840,16 @@ namespace
 
         device->AddRef();
         backend.device = device;
+        backend.format = g_renderer.swapChainFormat;
+        if (backend.format == DXGI_FORMAT_UNKNOWN)
+        {
+            logger.Warn("Direct3D 12 swap chain format is unknown; overlay skipped");
+            ReleaseDx12Backend();
+            return false;
+        }
 
-        // Prefer the game's own direct queue so D3D11On12 work is submitted in
-        // order after the game's frame and before the swap chain Present call.
+        // Prefer the game's own direct queue so overlay rendering is ordered after
+        // the game's frame and before the swap chain Present call.
         ID3D12CommandQueue *captured = AcquireCapturedQueue();
         if (captured != nullptr)
         {
@@ -519,194 +886,85 @@ namespace
             }
         }
 
-        IUnknown *queues[1] = {
-            static_cast<IUnknown *>(backend.queue)};
-        const D3D_FEATURE_LEVEL featureLevels[] = {
-            D3D_FEATURE_LEVEL_11_0};
-
-        const HRESULT deviceStatus = D3D11On12CreateDevice(
-            device,
-            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-            featureLevels,
-            1,
-            queues,
-            1,
-            0,
-            &backend.device11,
-            &backend.context11,
-            nullptr);
-
-        if (FAILED(deviceStatus) ||
-            backend.device11 == nullptr ||
-            backend.context11 == nullptr)
+        if (!EnsureDx12FenceAndEvent(backend))
         {
-            if (!g_renderer.dx12BackendErrorLogged)
+            logger.Warn("Failed to create Direct3D 12 fence for overlay");
+            ReleaseDx12Backend();
+            return false;
+        }
+
+        D3D12_DESCRIPTOR_HEAP_DESC rtvHeapDescription{};
+        rtvHeapDescription.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+        rtvHeapDescription.NumDescriptors = kMaxDx12Frames;
+        rtvHeapDescription.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+        HRESULT hr = backend.device->CreateDescriptorHeap(
+            &rtvHeapDescription,
+            __uuidof(ID3D12DescriptorHeap),
+            reinterpret_cast<void **>(&backend.rtvHeap));
+        if (FAILED(hr) || backend.rtvHeap == nullptr)
+        {
+            ReleaseDx12Backend();
+            return false;
+        }
+        backend.rtvDescriptorSize = backend.device->GetDescriptorHandleIncrementSize(
+            D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+
+        D3D12_DESCRIPTOR_HEAP_DESC srvHeapDescription{};
+        srvHeapDescription.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        srvHeapDescription.NumDescriptors = 1;
+        srvHeapDescription.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+        hr = backend.device->CreateDescriptorHeap(
+            &srvHeapDescription,
+            __uuidof(ID3D12DescriptorHeap),
+            reinterpret_cast<void **>(&backend.srvHeap));
+        if (FAILED(hr) || backend.srvHeap == nullptr)
+        {
+            ReleaseDx12Backend();
+            return false;
+        }
+        backend.srvDescriptorSize = backend.device->GetDescriptorHandleIncrementSize(
+            D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        backend.srvCpuHandle = backend.srvHeap->GetCPUDescriptorHandleForHeapStart();
+        backend.srvGpuHandle = backend.srvHeap->GetGPUDescriptorHandleForHeapStart();
+
+        for (UINT i = 0; i < kMaxDx12Frames; ++i)
+        {
+            hr = backend.device->CreateCommandAllocator(
+                D3D12_COMMAND_LIST_TYPE_DIRECT,
+                __uuidof(ID3D12CommandAllocator),
+                reinterpret_cast<void **>(&backend.frames[i].commandAllocator));
+            if (FAILED(hr) || backend.frames[i].commandAllocator == nullptr)
             {
-                logger.Warn(
-                    "D3D11On12CreateDevice failed (HRESULT 0x%08lX)",
-                    static_cast<unsigned long>(deviceStatus));
-                g_renderer.dx12BackendErrorLogged = true;
+                ReleaseDx12Backend();
+                return false;
             }
-            ReleaseDx12Backend();
-            return false;
         }
 
-        const HRESULT on12Status = backend.device11->QueryInterface(
-            __uuidof(ID3D11On12Device),
-            reinterpret_cast<void **>(&backend.device11on12));
-        if (FAILED(on12Status) || backend.device11on12 == nullptr)
+        hr = backend.device->CreateCommandList(
+            0,
+            D3D12_COMMAND_LIST_TYPE_DIRECT,
+            backend.frames[0].commandAllocator,
+            nullptr,
+            __uuidof(ID3D12GraphicsCommandList),
+            reinterpret_cast<void **>(&backend.commandList));
+        if (FAILED(hr) || backend.commandList == nullptr)
         {
             ReleaseDx12Backend();
             return false;
         }
+        backend.commandList->Close();
 
-        IDXGIDevice *dxgiDevice = nullptr;
-        const HRESULT dxgiStatus = backend.device11->QueryInterface(
-            __uuidof(IDXGIDevice),
-            reinterpret_cast<void **>(&dxgiDevice));
-        if (FAILED(dxgiStatus) || dxgiDevice == nullptr)
-        {
-            ReleaseDx12Backend();
-            return false;
-        }
-
-        const HRESULT d2dDeviceStatus =
-            g_renderer.d2dFactory->CreateDevice(
-                dxgiDevice,
-                &backend.d2dDevice);
-        dxgiDevice->Release();
-
-        if (FAILED(d2dDeviceStatus) || backend.d2dDevice == nullptr)
+        if (!CreateDx12Pipeline(backend))
         {
             ReleaseDx12Backend();
             return false;
         }
 
-        const HRESULT contextStatus = backend.d2dDevice->CreateDeviceContext(
-            D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-            &backend.d2dContext);
-        if (FAILED(contextStatus) || backend.d2dContext == nullptr)
-        {
-            ReleaseDx12Backend();
-            return false;
-        }
-
-        backend.d2dContext->SetTextAntialiasMode(
-            D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        return true;
-    }
-
-    bool EnsureDx12Frame(
-        IDXGISwapChain *swapChain,
-        UINT frameIndex,
-        ID2D1Bitmap1 *&outBitmap,
-        ID3D11Texture2D *&outWrappedTexture)
-    {
-        if (frameIndex >= kMaxDx12Frames ||
-            g_renderer.dx12.device11on12 == nullptr ||
-            g_renderer.dx12.d2dContext == nullptr)
-        {
-            return false;
-        }
-
-        Dx12Frame &frame = g_renderer.dx12.frames[frameIndex];
-        if (frame.bitmap != nullptr && frame.wrappedTexture != nullptr)
-        {
-            outBitmap = frame.bitmap;
-            outWrappedTexture = frame.wrappedTexture;
-            return true;
-        }
-
-        Logger &logger = GetOverlayLogger();
-
-        ID3D12Resource *backBuffer = nullptr;
-        const HRESULT bufferStatus = swapChain->GetBuffer(
-            frameIndex,
-            __uuidof(ID3D12Resource),
-            reinterpret_cast<void **>(&backBuffer));
-        if (FAILED(bufferStatus) || backBuffer == nullptr)
-        {
-            logger.Warn(
-                "Failed to get Direct3D 12 back buffer %u (HRESULT 0x%08lX)",
-                static_cast<unsigned int>(frameIndex),
-                static_cast<unsigned long>(bufferStatus));
-            return false;
-        }
-
-        D3D11_RESOURCE_FLAGS resourceFlags{};
-        resourceFlags.BindFlags = D3D11_BIND_RENDER_TARGET;
-
-        // At Present time the game's back buffer is normally in the PRESENT
-        // state. Acquire/ReleaseWrappedResources transitions it into a D2D
-        // render target and back to PRESENT before the real Present call.
-        const HRESULT wrapStatus =
-            g_renderer.dx12.device11on12->CreateWrappedResource(
-                backBuffer,
-                &resourceFlags,
-                D3D12_RESOURCE_STATE_PRESENT,
-                D3D12_RESOURCE_STATE_PRESENT,
-                __uuidof(ID3D11Texture2D),
-                reinterpret_cast<void **>(&frame.wrappedTexture));
-        if (FAILED(wrapStatus) || frame.wrappedTexture == nullptr)
-        {
-            logger.Warn(
-                "CreateWrappedResource failed (HRESULT 0x%08lX)",
-                static_cast<unsigned long>(wrapStatus));
-            backBuffer->Release();
-            return false;
-        }
-
-        IDXGISurface *surface = nullptr;
-        const HRESULT surfaceStatus = frame.wrappedTexture->QueryInterface(
-            __uuidof(IDXGISurface),
-            reinterpret_cast<void **>(&surface));
-        if (FAILED(surfaceStatus) || surface == nullptr)
-        {
-            logger.Warn(
-                "Failed to query IDXGISurface from wrapped texture (HRESULT 0x%08lX)",
-                static_cast<unsigned long>(surfaceStatus));
-            SafeRelease(frame.wrappedTexture);
-            backBuffer->Release();
-            return false;
-        }
-
-        D2D1_BITMAP_PROPERTIES1 bitmapProperties{};
-        bitmapProperties.pixelFormat = D2D1::PixelFormat(
-            g_renderer.swapChainFormat,
-            D2D1_ALPHA_MODE_PREMULTIPLIED);
-        bitmapProperties.dpiX = 96.0f;
-        bitmapProperties.dpiY = 96.0f;
-        bitmapProperties.bitmapOptions =
-            D2D1_BITMAP_OPTIONS_TARGET |
-            D2D1_BITMAP_OPTIONS_CANNOT_DRAW;
-
-        const HRESULT bitmapStatus = g_renderer.dx12.d2dContext->CreateBitmapFromDxgiSurface(
-            surface,
-            &bitmapProperties,
-            &frame.bitmap);
-        surface->Release();
-
-        if (FAILED(bitmapStatus) || frame.bitmap == nullptr)
-        {
-            logger.Warn(
-                "CreateBitmapFromDxgiSurface failed (HRESULT 0x%08lX)",
-                static_cast<unsigned long>(bitmapStatus));
-            SafeRelease(frame.wrappedTexture);
-            backBuffer->Release();
-            return false;
-        }
-
-        frame.resource = backBuffer;
-        outBitmap = frame.bitmap;
-        outWrappedTexture = frame.wrappedTexture;
         return true;
     }
 
     bool CreateDx12RenderTarget(ID3D12Device *device)
     {
-        if (!EnsureFactories())
-            return false;
-
         if (!EnsureDx12Backend(device))
             return false;
 
@@ -963,25 +1221,295 @@ namespace
         return drawStatus;
     }
 
-    bool WaitForDx12Gpu()
+    bool RenderOverlayTextBitmap(
+        const std::wstring &text,
+        float fontSize,
+        std::vector<unsigned char> &outPixels,
+        UINT &outWidth,
+        UINT &outHeight,
+        std::wstring &outFace)
     {
-        Dx12Backend &backend = g_renderer.dx12;
-        if (!backend.ownsQueue ||
-            backend.queue == nullptr ||
-            backend.fence == nullptr ||
-            backend.fenceEvent == nullptr)
+        HDC deviceContext = CreateCompatibleDC(nullptr);
+        if (deviceContext == nullptr)
+            return false;
+
+        const int pixelHeight =
+            fontSize < 1.0f ? 1 : static_cast<int>(std::lround(fontSize));
+        const wchar_t *candidates[] = {
+            L"Consolas",
+            L"Segoe UI",
+            L"Arial",
+            L"Tahoma",
+        };
+
+        HFONT font = nullptr;
+        HGDIOBJ previousFont = nullptr;
+        outFace.clear();
+        for (const wchar_t *candidate : candidates)
         {
-            return true;
+            HFONT candidateFont = CreateFontW(
+                -pixelHeight,
+                0,
+                0,
+                0,
+                FW_NORMAL,
+                FALSE,
+                FALSE,
+                FALSE,
+                DEFAULT_CHARSET,
+                OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS,
+                ANTIALIASED_QUALITY,
+                DEFAULT_PITCH | FF_DONTCARE,
+                candidate);
+            if (candidateFont == nullptr)
+                continue;
+            HGDIOBJ oldFont = SelectObject(deviceContext, candidateFont);
+            wchar_t faceName[LF_FACESIZE]{};
+            GetTextFaceW(deviceContext, LF_FACESIZE, faceName);
+            if (_wcsicmp(faceName, candidate) == 0)
+            {
+                font = candidateFont;
+                previousFont = oldFont;
+                outFace = faceName;
+                break;
+            }
+            SelectObject(deviceContext, oldFont);
+            DeleteObject(candidateFont);
         }
 
-        const UINT64 value = ++backend.fenceValue;
-        if (FAILED(backend.queue->Signal(backend.fence, value)))
+        if (font == nullptr)
+        {
+            font = CreateFontW(
+                -pixelHeight,
+                0,
+                0,
+                0,
+                FW_NORMAL,
+                FALSE,
+                FALSE,
+                FALSE,
+                DEFAULT_CHARSET,
+                OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS,
+                ANTIALIASED_QUALITY,
+                DEFAULT_PITCH | FF_DONTCARE,
+                L"Arial");
+            if (font == nullptr)
+            {
+                DeleteDC(deviceContext);
+                return false;
+            }
+            previousFont = SelectObject(deviceContext, font);
+            wchar_t faceName[LF_FACESIZE]{};
+            GetTextFaceW(deviceContext, LF_FACESIZE, faceName);
+            outFace = faceName;
+        }
+
+        SetBkMode(deviceContext, TRANSPARENT);
+        SetTextColor(deviceContext, RGB(255, 255, 255));
+
+        RECT measureRect{};
+        DrawTextW(
+            deviceContext,
+            text.c_str(),
+            static_cast<int>(text.size()),
+            &measureRect,
+            DT_CALCRECT | DT_NOPREFIX | DT_LEFT);
+        const UINT width = static_cast<UINT>(measureRect.right) + 2;
+        const UINT height = static_cast<UINT>(measureRect.bottom) + 2;
+        if (width == 0 || height == 0)
+        {
+            SelectObject(deviceContext, previousFont);
+            DeleteObject(font);
+            DeleteDC(deviceContext);
+            return false;
+        }
+
+        BITMAPINFO bitmapInfo{};
+        bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bitmapInfo.bmiHeader.biWidth = static_cast<LONG>(width);
+        bitmapInfo.bmiHeader.biHeight = -static_cast<LONG>(height);
+        bitmapInfo.bmiHeader.biPlanes = 1;
+        bitmapInfo.bmiHeader.biBitCount = 32;
+        bitmapInfo.bmiHeader.biCompression = BI_RGB;
+
+        void *bits = nullptr;
+        HBITMAP bitmap = CreateDIBSection(
+            deviceContext,
+            &bitmapInfo,
+            DIB_RGB_COLORS,
+            &bits,
+            nullptr,
+            0);
+        if (bitmap == nullptr || bits == nullptr)
+        {
+            if (bitmap != nullptr)
+                DeleteObject(bitmap);
+            SelectObject(deviceContext, previousFont);
+            DeleteObject(font);
+            DeleteDC(deviceContext);
+            return false;
+        }
+
+        HGDIOBJ previousBitmap = SelectObject(deviceContext, bitmap);
+        std::memset(bits, 0, static_cast<std::size_t>(width) * height * 4);
+
+        RECT textRect{};
+        textRect.right = static_cast<LONG>(width);
+        textRect.bottom = static_cast<LONG>(height);
+        DrawTextW(
+            deviceContext,
+            text.c_str(),
+            static_cast<int>(text.size()),
+            &textRect,
+            DT_NOPREFIX | DT_LEFT | DT_TOP);
+
+        outPixels.resize(static_cast<std::size_t>(width) * height * 4);
+        std::memcpy(outPixels.data(), bits, outPixels.size());
+        outWidth = width;
+        outHeight = height;
+
+        SelectObject(deviceContext, previousBitmap);
+        DeleteObject(bitmap);
+        SelectObject(deviceContext, previousFont);
+        DeleteObject(font);
+        DeleteDC(deviceContext);
+        return true;
+    }
+
+    bool EnsureDx12TextResources(
+        const std::vector<unsigned char> &pixels,
+        UINT width,
+        UINT height)
+    {
+        Dx12Backend &backend = g_renderer.dx12;
+        Logger &logger = GetOverlayLogger();
+
+        if (backend.textTexture == nullptr ||
+            backend.textUpload == nullptr ||
+            backend.textWidth != width ||
+            backend.textHeight != height)
+        {
+            SafeRelease(backend.textUpload);
+            SafeRelease(backend.textTexture);
+            backend.textWidth = 0;
+            backend.textHeight = 0;
+            backend.textUploadRowPitch = 0;
+            backend.textState = D3D12_RESOURCE_STATE_COMMON;
+
+            const UINT rowPitch =
+                (width * 4 + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1) &
+                ~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1);
+            const UINT64 uploadSize =
+                static_cast<UINT64>(rowPitch) * static_cast<UINT64>(height);
+
+            D3D12_RESOURCE_DESC textureDescription{};
+            textureDescription.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            textureDescription.Width = width;
+            textureDescription.Height = height;
+            textureDescription.DepthOrArraySize = 1;
+            textureDescription.MipLevels = 1;
+            textureDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            textureDescription.SampleDesc.Count = 1;
+            textureDescription.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+            textureDescription.Flags = D3D12_RESOURCE_FLAG_NONE;
+
+            D3D12_HEAP_PROPERTIES defaultHeap{};
+            defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+
+            HRESULT hr = backend.device->CreateCommittedResource(
+                &defaultHeap,
+                D3D12_HEAP_FLAG_NONE,
+                &textureDescription,
+                D3D12_RESOURCE_STATE_COPY_DEST,
+                nullptr,
+                __uuidof(ID3D12Resource),
+                reinterpret_cast<void **>(&backend.textTexture));
+            if (FAILED(hr) || backend.textTexture == nullptr)
+            {
+                if (!g_renderer.dx12BackendErrorLogged)
+                {
+                    logger.Warn(
+                        "Failed to create Direct3D 12 text texture (HRESULT 0x%08lX)",
+                        static_cast<unsigned long>(hr));
+                    g_renderer.dx12BackendErrorLogged = true;
+                }
+                return false;
+            }
+
+            D3D12_RESOURCE_DESC uploadDescription{};
+            uploadDescription.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            uploadDescription.Width = uploadSize;
+            uploadDescription.Height = 1;
+            uploadDescription.DepthOrArraySize = 1;
+            uploadDescription.MipLevels = 1;
+            uploadDescription.Format = DXGI_FORMAT_UNKNOWN;
+            uploadDescription.SampleDesc.Count = 1;
+            uploadDescription.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            uploadDescription.Flags = D3D12_RESOURCE_FLAG_NONE;
+
+            D3D12_HEAP_PROPERTIES uploadHeap{};
+            uploadHeap.Type = D3D12_HEAP_TYPE_UPLOAD;
+
+            hr = backend.device->CreateCommittedResource(
+                &uploadHeap,
+                D3D12_HEAP_FLAG_NONE,
+                &uploadDescription,
+                D3D12_RESOURCE_STATE_GENERIC_READ,
+                nullptr,
+                __uuidof(ID3D12Resource),
+                reinterpret_cast<void **>(&backend.textUpload));
+            if (FAILED(hr) || backend.textUpload == nullptr)
+            {
+                if (!g_renderer.dx12BackendErrorLogged)
+                {
+                    logger.Warn(
+                        "Failed to create Direct3D 12 text upload buffer (HRESULT 0x%08lX)",
+                        static_cast<unsigned long>(hr));
+                    g_renderer.dx12BackendErrorLogged = true;
+                }
+                SafeRelease(backend.textTexture);
+                return false;
+            }
+
+            backend.textWidth = width;
+            backend.textHeight = height;
+            backend.textUploadRowPitch = rowPitch;
+            backend.textState = D3D12_RESOURCE_STATE_COPY_DEST;
+
+            D3D12_SHADER_RESOURCE_VIEW_DESC viewDescription{};
+            viewDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            viewDescription.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            viewDescription.Shader4ComponentMapping =
+                D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            viewDescription.Texture2D.MipLevels = 1;
+            viewDescription.Texture2D.MostDetailedMip = 0;
+            backend.device->CreateShaderResourceView(
+                backend.textTexture,
+                &viewDescription,
+                backend.srvCpuHandle);
+        }
+
+        D3D12_RANGE readRange{0, 0};
+        void *mapped = nullptr;
+        const HRESULT mapStatus = backend.textUpload->Map(
+            0,
+            &readRange,
+            &mapped);
+        if (FAILED(mapStatus) || mapped == nullptr)
             return false;
 
-        if (FAILED(backend.fence->SetEventOnCompletion(value, backend.fenceEvent)))
-            return false;
-
-        return WaitForSingleObject(backend.fenceEvent, 1000) == WAIT_OBJECT_0;
+        unsigned char *destination = static_cast<unsigned char *>(mapped);
+        for (UINT row = 0; row < height; ++row)
+        {
+            std::memcpy(
+                destination + static_cast<std::size_t>(row) * backend.textUploadRowPitch,
+                pixels.data() + static_cast<std::size_t>(row) * width * 4,
+                static_cast<std::size_t>(width) * 4);
+        }
+        backend.textUpload->Unmap(0, nullptr);
+        return true;
     }
 
     UINT GetDx12BackBufferIndex(IDXGISwapChain *swapChain)
@@ -1004,77 +1532,311 @@ namespace
         IDXGISwapChain *swapChain,
         const OverlayConfig &config)
     {
-        if (g_renderer.dx12.d2dContext == nullptr ||
-            g_renderer.dx12.device11on12 == nullptr ||
-            g_renderer.dx12.context11 == nullptr)
+        Dx12Backend &backend = g_renderer.dx12;
+        Logger &logger = GetOverlayLogger();
+        if (backend.device == nullptr ||
+            backend.commandList == nullptr ||
+            backend.pipelineState == nullptr ||
+            backend.rootSignature == nullptr ||
+            backend.queue == nullptr ||
+            backend.fence == nullptr ||
+            backend.rtvHeap == nullptr ||
+            backend.srvHeap == nullptr)
         {
             return E_FAIL;
         }
 
         const UINT frameIndex = GetDx12BackBufferIndex(swapChain);
-
-        ID2D1Bitmap1 *bitmap = nullptr;
-        ID3D11Texture2D *wrappedTexture = nullptr;
-        if (!EnsureDx12Frame(
-                swapChain,
-                frameIndex,
-                bitmap,
-                wrappedTexture))
+        if (frameIndex >= kMaxDx12Frames)
         {
+            if (!g_renderer.frameInfoLogged)
+            {
+                logger.Warn(
+                    "DX12 swap chain back buffer index %u exceeds overlay limit",
+                    static_cast<unsigned int>(frameIndex));
+                g_renderer.frameInfoLogged = true;
+            }
             return E_FAIL;
         }
 
-        const D2D1_SIZE_F bitmapSize = bitmap->GetSize();
-        if (!g_renderer.frameInfoLogged)
+        Dx12Frame &frame = backend.frames[frameIndex];
+        if (frame.resource == nullptr)
         {
-            GetOverlayLogger().Info(
-                "DX12 overlay frame index %u, bitmap %.0fx%.0f",
-                static_cast<unsigned int>(frameIndex),
-                bitmapSize.width,
-                bitmapSize.height);
-            g_renderer.frameInfoLogged = true;
-        }
-        if (bitmapSize.width <= config.x || bitmapSize.height <= config.y)
-            return S_OK;
-
-        const D2D1_RECT_F layoutRect = D2D1::RectF(
-            config.x,
-            config.y,
-            bitmapSize.width,
-            bitmapSize.height);
-
-        ID3D11Resource *resources[1] = {
-            static_cast<ID3D11Resource *>(wrappedTexture)};
-
-        g_renderer.dx12.device11on12->AcquireWrappedResources(resources, 1);
-        g_renderer.dx12.d2dContext->SetTarget(bitmap);
-
-        const HRESULT drawStatus =
-            DrawOverlayText(g_renderer.dx12.d2dContext, config, layoutRect);
-
-        if (!g_renderer.drawResultLogged)
-        {
-            GetOverlayLogger().Info(
-                "DX12 overlay first draw returned HRESULT 0x%08lX",
-                static_cast<unsigned long>(drawStatus));
-            g_renderer.drawResultLogged = true;
-        }
-
-        g_renderer.dx12.d2dContext->SetTarget(nullptr);
-        g_renderer.dx12.device11on12->ReleaseWrappedResources(resources, 1);
-        g_renderer.dx12.context11->Flush();
-
-        if (!WaitForDx12Gpu())
-        {
-            static std::atomic<bool> waitErrorLogged{false};
-            if (!waitErrorLogged.exchange(true))
+            ID3D12Resource *backBuffer = nullptr;
+            const HRESULT bufferStatus = swapChain->GetBuffer(
+                frameIndex,
+                __uuidof(ID3D12Resource),
+                reinterpret_cast<void **>(&backBuffer));
+            if (FAILED(bufferStatus) || backBuffer == nullptr)
             {
-                GetOverlayLogger().Warn(
-                    "Timed out waiting for Direct3D 12 overlay rendering");
+                logger.Warn(
+                    "Failed to get Direct3D 12 back buffer %u (HRESULT 0x%08lX)",
+                    static_cast<unsigned int>(frameIndex),
+                    static_cast<unsigned long>(bufferStatus));
+                return E_FAIL;
+            }
+
+            const D3D12_RESOURCE_DESC bufferDescription = backBuffer->GetDesc();
+            backend.bufferWidth = static_cast<UINT>(bufferDescription.Width);
+            backend.bufferHeight = bufferDescription.Height;
+            frame.resource = backBuffer;
+
+            D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle =
+                backend.rtvHeap->GetCPUDescriptorHandleForHeapStart();
+            rtvHandle.ptr +=
+                static_cast<SIZE_T>(frameIndex) * backend.rtvDescriptorSize;
+            backend.device->CreateRenderTargetView(
+                backBuffer,
+                nullptr,
+                rtvHandle);
+        }
+
+        if (backend.cachedText != config.text ||
+            backend.cachedFontSize != config.fontSize)
+        {
+            backend.cachedText = config.text;
+            backend.cachedFontSize = config.fontSize;
+            backend.textDirty = true;
+        }
+
+        bool needUpload = backend.textDirty;
+        std::wstring faceName;
+        if (needUpload)
+        {
+            std::vector<unsigned char> pixels;
+            UINT width = 0;
+            UINT height = 0;
+            if (!RenderOverlayTextBitmap(
+                    config.text,
+                    config.fontSize,
+                    pixels,
+                    width,
+                    height,
+                    faceName))
+            {
+                if (!g_renderer.drawErrorLogged)
+                {
+                    logger.Warn("Failed to rasterize overlay text with GDI");
+                    g_renderer.drawErrorLogged = true;
+                }
+                return E_FAIL;
+            }
+
+            if (!WaitForDx12Gpu())
+            {
+                logger.Warn("Timed out waiting for Direct3D 12 GPU before text upload");
+                return E_FAIL;
+            }
+
+            if (!EnsureDx12TextResources(pixels, width, height))
+                return E_FAIL;
+
+            if (!g_renderer.fontLogged)
+            {
+                const std::string faceUtf8 = WideToUtf8(faceName.c_str());
+                logger.Info(
+                    "DX12 overlay text uses font '%s' at %.1fpx, bitmap %ux%u",
+                    faceUtf8.c_str(),
+                    config.fontSize,
+                    static_cast<unsigned int>(width),
+                    static_cast<unsigned int>(height));
+                g_renderer.fontLogged = true;
             }
         }
 
-        return drawStatus;
+        if (!WaitForDx12FenceValue(frame.fenceValue))
+        {
+            logger.Warn("Timed out waiting for Direct3D 12 frame %u",
+                static_cast<unsigned int>(frameIndex));
+            return E_FAIL;
+        }
+
+        ID3D12CommandAllocator *allocator = frame.commandAllocator;
+        if (allocator == nullptr)
+            return E_FAIL;
+
+        HRESULT hr = allocator->Reset();
+        if (FAILED(hr))
+            return hr;
+        hr = backend.commandList->Reset(allocator, backend.pipelineState);
+        if (FAILED(hr))
+            return hr;
+
+        ID3D12GraphicsCommandList *commandList = backend.commandList;
+        if (needUpload)
+        {
+            if (backend.textState != D3D12_RESOURCE_STATE_COPY_DEST)
+            {
+                D3D12_RESOURCE_BARRIER uploadBarrier{};
+                uploadBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+                uploadBarrier.Transition.pResource = backend.textTexture;
+                uploadBarrier.Transition.Subresource =
+                    D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+                uploadBarrier.Transition.StateBefore = backend.textState;
+                uploadBarrier.Transition.StateAfter =
+                    D3D12_RESOURCE_STATE_COPY_DEST;
+                commandList->ResourceBarrier(1, &uploadBarrier);
+                backend.textState = D3D12_RESOURCE_STATE_COPY_DEST;
+            }
+
+            D3D12_TEXTURE_COPY_LOCATION destination{};
+            destination.pResource = backend.textTexture;
+            destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            destination.SubresourceIndex = 0;
+
+            D3D12_TEXTURE_COPY_LOCATION source{};
+            source.pResource = backend.textUpload;
+            source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            source.PlacedFootprint.Offset = 0;
+            source.PlacedFootprint.Footprint.Format =
+                DXGI_FORMAT_B8G8R8A8_UNORM;
+            source.PlacedFootprint.Footprint.Width = backend.textWidth;
+            source.PlacedFootprint.Footprint.Height = backend.textHeight;
+            source.PlacedFootprint.Footprint.Depth = 1;
+            source.PlacedFootprint.Footprint.RowPitch =
+                backend.textUploadRowPitch;
+
+            commandList->CopyTextureRegion(
+                &destination,
+                0,
+                0,
+                0,
+                &source,
+                nullptr);
+
+            D3D12_RESOURCE_BARRIER sampleBarrier{};
+            sampleBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            sampleBarrier.Transition.pResource = backend.textTexture;
+            sampleBarrier.Transition.Subresource =
+                D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            sampleBarrier.Transition.StateBefore =
+                D3D12_RESOURCE_STATE_COPY_DEST;
+            sampleBarrier.Transition.StateAfter =
+                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+            commandList->ResourceBarrier(1, &sampleBarrier);
+            backend.textState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+            backend.textDirty = false;
+        }
+
+        if (!g_renderer.frameInfoLogged)
+        {
+            logger.Info(
+                "DX12 overlay frame %u, back buffer %ux%u, text %ux%u",
+                static_cast<unsigned int>(frameIndex),
+                static_cast<unsigned int>(backend.bufferWidth),
+                static_cast<unsigned int>(backend.bufferHeight),
+                static_cast<unsigned int>(backend.textWidth),
+                static_cast<unsigned int>(backend.textHeight));
+            g_renderer.frameInfoLogged = true;
+        }
+
+        D3D12_RESOURCE_BARRIER presentBarrier{};
+        presentBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        presentBarrier.Transition.pResource = frame.resource;
+        presentBarrier.Transition.Subresource =
+            D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        presentBarrier.Transition.StateBefore =
+            D3D12_RESOURCE_STATE_PRESENT;
+        presentBarrier.Transition.StateAfter =
+            D3D12_RESOURCE_STATE_RENDER_TARGET;
+        commandList->ResourceBarrier(1, &presentBarrier);
+
+        D3D12_CPU_DESCRIPTOR_HANDLE rtvHandle =
+            backend.rtvHeap->GetCPUDescriptorHandleForHeapStart();
+        rtvHandle.ptr +=
+            static_cast<SIZE_T>(frameIndex) * backend.rtvDescriptorSize;
+        commandList->OMSetRenderTargets(1, &rtvHandle, FALSE, nullptr);
+
+        D3D12_VIEWPORT viewport{};
+        viewport.TopLeftX = 0.0f;
+        viewport.TopLeftY = 0.0f;
+        viewport.Width = static_cast<float>(backend.bufferWidth);
+        viewport.Height = static_cast<float>(backend.bufferHeight);
+        viewport.MinDepth = 0.0f;
+        viewport.MaxDepth = 1.0f;
+        commandList->RSSetViewports(1, &viewport);
+
+        D3D12_RECT scissor{};
+        scissor.left = 0;
+        scissor.top = 0;
+        scissor.right = static_cast<LONG>(backend.bufferWidth);
+        scissor.bottom = static_cast<LONG>(backend.bufferHeight);
+        commandList->RSSetScissorRects(1, &scissor);
+
+        commandList->SetGraphicsRootSignature(backend.rootSignature);
+        commandList->SetPipelineState(backend.pipelineState);
+        ID3D12DescriptorHeap *heaps[1] = {backend.srvHeap};
+        commandList->SetDescriptorHeaps(1, heaps);
+        commandList->SetGraphicsRootDescriptorTable(1, backend.srvGpuHandle);
+
+        struct OverlayConstants
+        {
+            float rect[4];
+            float color[4];
+            float viewport[4];
+        };
+        OverlayConstants constants{};
+        constants.rect[0] = config.x;
+        constants.rect[1] = config.y;
+        constants.rect[2] = static_cast<float>(backend.textWidth);
+        constants.rect[3] = static_cast<float>(backend.textHeight);
+        constants.color[0] = config.red;
+        constants.color[1] = config.green;
+        constants.color[2] = config.blue;
+        constants.color[3] = config.alpha;
+        constants.viewport[0] = static_cast<float>(backend.bufferWidth);
+        constants.viewport[1] = static_cast<float>(backend.bufferHeight);
+        constants.viewport[2] = 0.0f;
+        constants.viewport[3] = 0.0f;
+        commandList->SetGraphicsRoot32BitConstants(
+            0,
+            12,
+            &constants,
+            0);
+
+        commandList->IASetPrimitiveTopology(
+            D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        commandList->DrawInstanced(6, 1, 0, 0);
+
+        presentBarrier.Transition.StateBefore =
+            D3D12_RESOURCE_STATE_RENDER_TARGET;
+        presentBarrier.Transition.StateAfter =
+            D3D12_RESOURCE_STATE_PRESENT;
+        commandList->ResourceBarrier(1, &presentBarrier);
+
+        hr = commandList->Close();
+        if (FAILED(hr))
+            return hr;
+
+        ID3D12CommandList *lists[1] = {commandList};
+        backend.queue->ExecuteCommandLists(1, lists);
+
+        const UINT64 signalValue = ++backend.nextFenceValue;
+        const HRESULT signalStatus =
+            backend.queue->Signal(backend.fence, signalValue);
+        if (SUCCEEDED(signalStatus))
+            frame.fenceValue = signalValue;
+
+        if (!g_renderer.drawResultLogged)
+        {
+            logger.Info(
+                "DX12 overlay first direct draw submitted (HRESULT 0x%08lX)",
+                static_cast<unsigned long>(signalStatus));
+            g_renderer.drawResultLogged = true;
+        }
+
+        // When the overlay uses its own queue we must finish before the game
+        // presents. On the game's queue, command order already guarantees it.
+        if (backend.ownsQueue && SUCCEEDED(signalStatus))
+        {
+            if (!WaitForDx12FenceValue(signalValue))
+            {
+                logger.Warn("Timed out waiting for Direct3D 12 overlay queue");
+                return E_FAIL;
+            }
+        }
+
+        return S_OK;
     }
 
     HRESULT RenderDx11Overlay(const OverlayConfig &config)
@@ -1109,22 +1871,16 @@ namespace
         if (!config.visible || config.text.empty())
             return;
 
-        if (!EnsureFactories())
-            return;
-
         if (g_renderer.swapChain != swapChain ||
             (g_renderer.swapChainIsDx12
-                 ? g_renderer.dx12.d2dContext == nullptr
+                 ? g_renderer.dx12.pipelineState == nullptr ||
+                       g_renderer.dx12.commandList == nullptr
                  : g_renderer.dx11Target == nullptr))
         {
             ReleaseRenderTargetResources();
             if (!CreateRenderTarget(swapChain))
                 return;
         }
-
-        EnsureTextFormat(config.fontSize);
-        if (g_renderer.textFormat == nullptr)
-            return;
 
         HRESULT drawStatus = S_OK;
         if (g_renderer.swapChainIsDx12)
@@ -1133,6 +1889,9 @@ namespace
         }
         else
         {
+            EnsureTextFormat(config.fontSize);
+            if (g_renderer.textFormat == nullptr)
+                return;
             drawStatus = RenderDx11Overlay(config);
         }
 
