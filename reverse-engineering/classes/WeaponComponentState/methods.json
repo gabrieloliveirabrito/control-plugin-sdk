@@ -1,0 +1,9 @@
+{
+  "class": "WeaponComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "methods": [
+    {"name": "processFlowPins", "address": "180188cc0", "description": "registers weapon flow pins incl. m_in_bShootInput, m_in_bAimDownInput, m_in_vAimTarget, m_in_vNozzlePosition, m_out_vFiredShotTarget, m_out_vNozzlePosition, m_in_funcReload, m_out_funcOnShotFired, m_out_funcOnMuzzleFlash"},
+    {"name": "getFlowNode", "address": "180188c90", "description": "returns r::FlowNode* at this+0x178"}
+  ],
+  "last_updated": "2026-12-30"
+}

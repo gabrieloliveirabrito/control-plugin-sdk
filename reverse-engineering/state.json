@@ -36,7 +36,8 @@
           "methods",
           "fields",
           "usage_patterns",
-          "network_role_integration"
+          "network_role_integration",
+          "spawn_at_abi"
         ],
         "pending_sections": []
       },
@@ -308,6 +309,81 @@
         "pending_sections": [
           "runtime_entity_id_mapping"
         ]
+      },
+      {
+        "name": "AimTargetComponentState",
+        "type": "class",
+        "program": "coregame_rmdwin10_f.dll",
+        "project_path": "/CoreGameDX10",
+        "category": "/coregame",
+        "entry_point": "1800f6150",
+        "status": "DOCUMENTED",
+        "completed_sections": [
+          "class_info",
+          "methods",
+          "fields",
+          "evidence"
+        ],
+        "pending_sections": [
+          "runtime_aim_target_validation"
+        ]
+      },
+      {
+        "name": "WeaponComponentState",
+        "type": "class",
+        "program": "coregame_rmdwin10_f.dll",
+        "project_path": "/CoreGameDX10",
+        "category": "/coregame",
+        "entry_point": "180188cc0",
+        "status": "DOCUMENTED",
+        "completed_sections": [
+          "class_info",
+          "methods",
+          "fields",
+          "evidence"
+        ],
+        "pending_sections": [
+          "runtime_aim_target_validation"
+        ]
+      },
+      {
+        "name": "TargetPickerBalancedData",
+        "type": "class",
+        "program": "coregame_rmdwin10_f.dll",
+        "project_path": "/CoreGameDX10",
+        "category": "/content",
+        "entry_point": "180463af0",
+        "status": "DOCUMENTED",
+        "completed_sections": [
+          "class_info",
+          "methods",
+          "fields",
+          "evidence"
+        ],
+        "pending_sections": [
+          "find_player_aim_state_consumer"
+        ]
+      },
+      {
+        "name": "EntityArchetype",
+        "type": "class",
+        "program": "coregame_rmdwin10_f.dll",
+        "project_path": "/CoreGameDX10",
+        "category": "/content",
+        "entry_point": "1802ab710",
+        "status": "VALIDATED",
+        "completed_sections": [
+          "class_info",
+          "evidence",
+          "fields",
+          "methods",
+          "r_string_layout",
+          "runtime_archetype_gid_validation",
+          "runtime_prefab_names",
+          "sdk_helper",
+          "static_content_catalog"
+        ],
+        "pending_sections": []
       }
     ]
   },
@@ -326,16 +402,22 @@
       "SDK implementation: NativeTextOverlay dual-variant (ShapeEngine::render hook; DX12 validated, DX11 pending runtime validation)",
       "SDK implementation: PlayerAvatar and NativeTextOverlay variant-aware runtime selection (rmdwin10/rmdwin7)",
       "SDK implementation: GlobalIDMap read-only wrapper (src/SDK/Game/Entity/GlobalIDMap.h/.cpp) + RE database entity classes/GlobalIDMap",
-      "Runtime GlobalIDMap export resolution + capacity discovery (rl_rmdwin10_f.dll, 769862 active / 4194304 capacity)"
+      "Runtime GlobalIDMap export resolution + capacity discovery (rl_rmdwin10_f.dll, 769862 active / 4194304 capacity)",
+      "Aim/entity-name investigation: EntityArchetype naming path, AimTargetComponentState, WeaponComponentState aim pins, TargetPickerBalancedData player-aim multipliers",
+      "SDK implementation: EntityArchetype prefab-name lookup (src/SDK/Game/Entity/EntityArchetype.h/.cpp) + plugin F7 prefab-name dump",
+      "Runtime validation: EntityState+0x80 -> GlobalIDMap -> EntityArchetype(name) via F7 (35590 resolved, 167 unique prefabs; 125188 entities without archetype GlobalID)",
+      "Static archetype catalog: 3492 type-77 records in ep100-000-generic.rmdp (128/128 runtime GIDs matched); 97 enemy ag\\enemies archetypes listed",
+      "Plugin implementation: enemy archetype catalog (97 ag\\enemies IDs) + F7 loaded/unloaded catalog dump + F6 raw DynamicEntitySpawner::spawnAt spawn path (empty std::function callback)"
     ],
     "pending_sections": [
       "runtime validation of session/avatar globals in DX11",
       "runtime validation of NativeTextOverlay and TextOverlay DX11/D2D path",
       "prefab flow wiring verification",
-      "runtime entity ID mapping via GlobalIDMap dump (F9)"
+      "runtime entity ID mapping via GlobalIDMap dump (F9)",
+      "Locate runtime player-aim-at-entity state (WeaponComponentState m_in_vAimTarget / crosshair condition)"
     ]
   },
-  "next_action": "Validar em runtime o dump GlobalIDMap (F9) em Control com a DLL compilada; correlacionar class ids/objetos a nomes (HissAgent/HissGuard/Ahti) investigando content::EntityArchetype.",
+  "next_action": "Testar em jogo (batalha): F7 para listar arquetipos de inimigos carregados/nao carregados e F6 para spawnar via DynamicEntitySpawner::spawnAt; confirmar nome de runtime, instancia de spawner e entidade criada.",
   "documentation_files": [
     {
       "path": "NetworkRole.md",

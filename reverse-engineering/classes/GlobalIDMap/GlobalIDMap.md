@@ -59,6 +59,7 @@ Wrapper somente leitura: `src/SDK/Game/Entity/GlobalIDMap.h` / `.cpp`.
 - `Snapshot(outEntries)`: lê o array diretamente via `ReadProcessMemory`, com retry se `getValidityNumber()` mudar, e ignora sentinelas/entradas nulas/classId 0.
 - `GetGlobalIDList(classId, outIds)`: usa a função exportada do jogo para filtrar por class id.
 - `DumpGlobalIDMap()` em `EternalFireFix/src/Debug/SpawnerDebug.cpp` (F9) registra resumo, class ids e entradas com RTTI `Entity`/`Archetype`/`GameObject` para descobrir IDs de entidades como HissAgent/HissGuard/Ahti.
+- `DumpPrefabNames()` em `EternalFireFix/src/Debug/SpawnerDebug.cpp` (F7) usa `EntityArchetype` para resolver e deduplicar nomes de prefab das entradas `EntityState`.
 
 ## Evidência em runtime (2026-12-30)
 
@@ -69,7 +70,23 @@ Wrapper somente leitura: `src/SDK/Game/Entity/GlobalIDMap.h` / `.cpp`.
 - Validity number: `769871`
 - O limite do `Snapshot()` foi ajustado de `1<<20` para `1<<24` slots por causa da capacidade real observada.
 
+## Nomes de entidade
+
+`GlobalIDMap` **não** armazena nomes: cada entrada é apenas `{GlobalID, void*}`. O nome do tipo/arquétipo é obtido indiretamente:
+
+1. `coregame::EntityState::getArchetype()` (`coregame`, `0x18000f340`) lê o GlobalID do arquétipo em `EntityState+0x80`.
+2. `GlobalIDMap::getPointer(gid)` resolve esse GlobalID para `content::EntityArchetype*`.
+3. `content::EntityArchetype::m_strArchetypeName` fica em `+0x0` (`r::String`), registrado por `FUN_1802ab710`.
+
+Ver `reverse-engineering/classes/EntityArchetype/EntityArchetype.md` e `reverse-engineering/classes/EntityState/EntityState.md`. É o nome do arquétipo/tipo, não necessariamente um nome único de instância.
+
+## Validação em runtime de nomes (2026-12-30)
+
+- Snapshot com `769862` entradas e `160778` entradas `GenericEntityState`; `35590` resolveram para `content::EntityArchetype` e nomes de prefab (`167` nomes únicos).
+- `125188` entradas falharam apenas na leitura de `EntityState+0x80` (campo de arquétipo ausente/zero); `resolve=0` e `name=0`.
+- Exemplos: `p7_insignificant_rigid_body_000` (24576), `p7_significant_rigid_body_000` (6144), `energy_item_1` (400), `p7_weapon_ai_rifle` (16).
+
 ## Pendências
 
 - Executar o dump em runtime no jogo para mapear class ids/objetos concretos.
-- Investigar onde `content::EntityArchetype` armazena o nome do arquétipo para correlacionar IDs numéricos a nomes.
+- Investigar por que parte das entradas `GenericEntityState` não possui GlobalID de arquétipo em `+0x80` (provável estado transitório/pool sem arquétipo).

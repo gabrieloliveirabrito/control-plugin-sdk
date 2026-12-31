@@ -1,0 +1,11 @@
+{
+  "name": "TargetPickerBalancedData",
+  "qualified_name": "content::TargetPickerBalancedData",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "180463af0",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode_batch for property reader FUN_180463af0 and ghidra_get_pseudocode for 0x1804061c0/0x1804061d0; strings verified via ghidra_search_strings",
+  "summary": "Target picker scoring data with explicit player-aiming/shooting-at-entity multipliers. Proves engine tracks player aiming at entity, but runtime state owner is not yet located.",
+  "last_updated": "2026-12-30"
+}

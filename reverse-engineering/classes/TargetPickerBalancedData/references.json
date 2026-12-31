@@ -1,0 +1,11 @@
+{
+  "class": "TargetPickerBalancedData",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "last_updated": "2026-12-30",
+  "references": [
+    {"target": "AimTargetComponentState", "path": "reverse-engineering/classes/AimTargetComponentState/AimTargetComponentState.md", "description": "Target-side aim point"},
+    {"target": "WeaponComponentState", "path": "reverse-engineering/classes/WeaponComponentState/WeaponComponentState.md", "description": "Weapon aim target pins"}
+  ],
+  "note": "See addresses/references.json for cross-entity references."
+}

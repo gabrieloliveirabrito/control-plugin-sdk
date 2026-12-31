@@ -1,0 +1,11 @@
+{
+  "name": "AimTargetComponentState",
+  "qualified_name": "coregame::AimTargetComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "1800f6150",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode_batch for getAimPoint 0x1800f68f0, searchForBestTargetBone 0x1800f6a10, initBoneWeights 0x1800f6e70, clearAimPoint 0x1800f6a00, getTypeNameStatic 0x1800f63f0, processFlowPins 0x1800f60b0",
+  "summary": "Target-side aim point component. Computes a Vector3 aim point on a target bone (defaults C_head_JNT/C_body_JNT) using BoneStorage and a reference transform. Not a player-aiming boolean by itself.",
+  "last_updated": "2026-12-30"
+}

@@ -1,0 +1,11 @@
+{
+  "class": "EntityArchetype",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "last_updated": "2026-12-30",
+  "references": [
+    {"target": "EntityState", "path": "reverse-engineering/classes/EntityState/EntityState.md", "description": "getArchetype/setArchetype use GlobalID at EntityState+0x80"},
+    {"target": "GlobalIDMap", "path": "reverse-engineering/classes/GlobalIDMap/GlobalIDMap.md", "description": "getPointer resolves archetype GlobalID to EntityArchetype*"}
+  ],
+  "note": "See addresses/references.json for cross-entity references."
+}

@@ -25,7 +25,12 @@
       "offset": "vtable+0x2e8",
       "type": "getCustomTags",
       "description": "virtual getCustomTags"
+    },
+    {
+      "offset": "+0x80",
+      "type": "r::GlobalID",
+      "description": "archetype GlobalID (read by getArchetype, written by setArchetype); resolve via GlobalIDMap::getPointer to content::EntityArchetype*"
     }
   ],
-  "last_updated": "2026-12-29"
+  "last_updated": "2026-12-30"
 }

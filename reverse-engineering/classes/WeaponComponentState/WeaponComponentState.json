@@ -1,0 +1,11 @@
+{
+  "name": "WeaponComponentState",
+  "qualified_name": "coregame::WeaponComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "180188cc0",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode_batch for processFlowPins 0x180188cc0 and getFlowNode 0x180188c90; pin names verified via ghidra_search_strings",
+  "summary": "Weapon component state. Registers flow pins for shoot/aim input and aim/fired-shot target vectors; getFlowNode returns this+0x178.",
+  "last_updated": "2026-12-30"
+}

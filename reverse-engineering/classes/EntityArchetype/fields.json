@@ -1,0 +1,9 @@
+{
+  "class": "EntityArchetype",
+  "fields": [
+    {"offset": "+0x0", "type": "r::String", "name": "m_strArchetypeName", "description": "archetype name property (registered in FUN_1802ab710)"},
+    {"offset": "+0xa0", "type": "unknown", "name": "m_entityContent", "description": "entity content property"},
+    {"offset": "+0x1f0", "type": "vector", "name": "m_vecComponentContent", "description": "component content vector property"}
+  ],
+  "last_updated": "2026-12-30"
+}

@@ -1,0 +1,47 @@
+{
+  "name": "EntityArchetype",
+  "qualified_name": "content::EntityArchetype",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "address": "1802ab710",
+  "status": "VALIDATED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode for property registration FUN_1802ab710 and typename vfunction1 0x180271ff0; getArchetype/setArchetype 0x18000f340/0x18000f320; strings via ghidra_search_strings",
+  "summary": "Content entity archetype. m_strArchetypeName (r::String) at +0x0, m_entityContent at +0xa0, m_vecComponentContent at +0x1f0. Reachable from EntityState archetype GlobalID at +0x80 via GlobalIDMap::getPointer.",
+  "last_updated": "2026-12-30",
+  "r_string_layout": {
+    "object_size": 32,
+    "storage_pointer": 0,
+    "data_pointer": 8,
+    "inline_capacity": 16,
+    "capacity": 20,
+    "length": 24,
+    "evidence": "CONFIRMED via rl_rmdwin10_f.dll String assign/operator=/destructor decompilation"
+  },
+  "sdk_helper": "src/SDK/Game/Entity/EntityArchetype.h/.cpp",
+  "pending": [],
+  "runtime_validation": {
+    "date": "2026-12-30",
+    "tool": "EternalFireFix F7 dump",
+    "log": "PrefabNames.txt",
+    "snapshot_entries": 769862,
+    "entity_entries": 160778,
+    "resolved": 35590,
+    "failed": 125188,
+    "failure_stages": {
+      "globalId": 125188,
+      "resolve": 0,
+      "name": 0
+    },
+    "unique_prefabs": 167,
+    "logged_prefabs": 128,
+    "samples": [
+      "p7_insignificant_rigid_body_000",
+      "p7_significant_rigid_body_000",
+      "energy_item_1",
+      "point_light_000",
+      "p7_weapon_ai_rifle",
+      "p7_weapon_player_pistol",
+      "player_forward_shield"
+    ]
+  }
+}
