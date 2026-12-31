@@ -9,8 +9,11 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -124,8 +127,169 @@ namespace
         float alpha = 1.0f;
     };
 
-    std::mutex g_configMutex;
-    NativeConfig g_config;
+    bool IsFiniteFloat(float value);
+
+    struct NativeTextRegistry
+    {
+        std::mutex mutex;
+        std::map<std::uint64_t, NativeConfig> items;
+        std::uint64_t nextId = 1;
+
+        NativeTextRegistry()
+        {
+            // Id 0 is the default text used by the legacy static API.
+            items.emplace(0, NativeConfig{});
+        }
+    };
+
+    NativeTextRegistry &GetRegistry()
+    {
+        static NativeTextRegistry registry;
+        return registry;
+    }
+
+    std::uint64_t CreateTextConfig()
+    {
+        try
+        {
+            NativeTextRegistry &registry = GetRegistry();
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            const std::uint64_t id = registry.nextId++;
+            registry.items.emplace(id, NativeConfig{});
+            return id;
+        }
+        catch (...)
+        {
+            return 0;
+        }
+    }
+
+    void DestroyTextConfig(std::uint64_t id)
+    {
+        if (id == 0)
+            return;
+
+        try
+        {
+            NativeTextRegistry &registry = GetRegistry();
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            registry.items.erase(id);
+        }
+        catch (...)
+        {
+        }
+    }
+
+    void SetConfigText(std::uint64_t id, const char *text)
+    {
+        try
+        {
+            std::string value = text != nullptr ? text : "";
+            NativeTextRegistry &registry = GetRegistry();
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            auto it = registry.items.find(id);
+            if (it != registry.items.end())
+                it->second.text = std::move(value);
+        }
+        catch (...)
+        {
+        }
+    }
+
+    void SetConfigVisible(std::uint64_t id, bool visible)
+    {
+        NativeTextRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        if (it != registry.items.end())
+            it->second.visible = visible;
+    }
+
+    bool GetConfigVisible(std::uint64_t id)
+    {
+        NativeTextRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        return it != registry.items.end() && it->second.visible;
+    }
+
+    bool SetConfigPosition(std::uint64_t id, float normalizedX, float normalizedY)
+    {
+        if (!IsFiniteFloat(normalizedX) || !IsFiniteFloat(normalizedY))
+            return false;
+
+        NativeTextRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        if (it == registry.items.end())
+            return false;
+
+        it->second.normalizedX = normalizedX;
+        it->second.normalizedY = normalizedY;
+        return true;
+    }
+
+    bool SetConfigFontSize(std::uint64_t id, float normalizedFontSize)
+    {
+        if (!IsFiniteFloat(normalizedFontSize) || normalizedFontSize <= 0.0f)
+            return false;
+
+        NativeTextRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        if (it == registry.items.end())
+            return false;
+
+        it->second.fontSize = normalizedFontSize;
+        return true;
+    }
+
+    bool SetConfigColor(
+        std::uint64_t id,
+        float red,
+        float green,
+        float blue,
+        float alpha)
+    {
+        if (!IsFiniteFloat(red) ||
+            !IsFiniteFloat(green) ||
+            !IsFiniteFloat(blue) ||
+            !IsFiniteFloat(alpha))
+        {
+            return false;
+        }
+
+        auto clampUnit = [](float value) -> float
+        {
+            return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+        };
+
+        NativeTextRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        if (it == registry.items.end())
+            return false;
+
+        it->second.red = clampUnit(red);
+        it->second.green = clampUnit(green);
+        it->second.blue = clampUnit(blue);
+        it->second.alpha = clampUnit(alpha);
+        return true;
+    }
+
+    std::vector<NativeConfig> SnapshotVisibleConfigs()
+    {
+        std::vector<NativeConfig> configs;
+        NativeTextRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        for (const auto &entry : registry.items)
+        {
+            if (!entry.second.visible || entry.second.text.empty())
+                continue;
+            configs.push_back(entry.second);
+        }
+        return configs;
+    }
 
     ShapeEngineApi g_api;
     Hook g_renderHook;
@@ -153,13 +317,9 @@ namespace
 
     void InjectNativeText(void *engine)
     {
-        NativeConfig config;
-        {
-            std::lock_guard<std::mutex> lock(g_configMutex);
-            if (!g_config.visible || g_config.text.empty())
-                return;
-            config = g_config;
-        }
+        const std::vector<NativeConfig> configs = SnapshotVisibleConfigs();
+        if (configs.empty())
+            return;
 
         if (g_api.getColor == nullptr ||
             g_api.setColor == nullptr ||
@@ -214,23 +374,34 @@ namespace
             return static_cast<std::uint32_t>(value * 255.0f) & 0xFFu;
         };
 
-        // g::Color stores bytes in B, G, R, A order (same packing as setColor(Vector4)).
-        const std::uint32_t red = clampUnit(config.red);
-        const std::uint32_t green = clampUnit(config.green);
-        const std::uint32_t blue = clampUnit(config.blue);
-        const std::uint32_t alpha = clampUnit(config.alpha);
-        const std::uint32_t packedColor =
-            blue | (green << 8) | (red << 16) | (alpha << 24);
-
         g_api.setAspectRatio(engine, aspectRatio);
         g_api.setDrawMode(engine, kUiDrawMode);
         g_api.setBlendMode(engine, kUiBlendMode);
         g_api.setFont(engine, font);
-        g_api.setTextSize(engine, config.fontSize);
-        g_api.setColor(engine, &packedColor);
 
-        const float position[2] = {config.normalizedX, config.normalizedY};
-        g_api.drawText(engine, position, config.text.c_str(), kTopLeftPivot);
+        for (const NativeConfig &config : configs)
+        {
+            // g::Color stores bytes in B, G, R, A order (same packing as
+            // setColor(Vector4)).
+            const std::uint32_t red = clampUnit(config.red);
+            const std::uint32_t green = clampUnit(config.green);
+            const std::uint32_t blue = clampUnit(config.blue);
+            const std::uint32_t alpha = clampUnit(config.alpha);
+            const std::uint32_t packedColor =
+                blue | (green << 8) | (red << 16) | (alpha << 24);
+
+            g_api.setTextSize(engine, config.fontSize);
+            g_api.setColor(engine, &packedColor);
+
+            const float position[2] = {
+                config.normalizedX,
+                config.normalizedY};
+            g_api.drawText(
+                engine,
+                position,
+                config.text.c_str(),
+                kTopLeftPivot);
+        }
 
         // Restore the original slice state.
         g_api.setColor(engine, &savedColor);
@@ -371,53 +542,128 @@ void NativeTextOverlay::RemoveHooks()
     GetNativeOverlayLogger().Info("Native text overlay hooks removed");
 }
 
+NativeTextOverlay::Text::Text()
+    : m_id(CreateTextConfig())
+{
+}
+
+NativeTextOverlay::Text::Text(std::uint64_t id)
+    : m_id(id)
+{
+}
+
+NativeTextOverlay::Text::~Text()
+{
+    DestroyTextConfig(m_id);
+}
+
+NativeTextOverlay::Text::Text(Text &&other) noexcept
+    : m_id(other.m_id)
+{
+    other.m_id = 0;
+}
+
+NativeTextOverlay::Text &NativeTextOverlay::Text::operator=(Text &&other) noexcept
+{
+    if (this == &other)
+        return *this;
+
+    DestroyTextConfig(m_id);
+    m_id = other.m_id;
+    other.m_id = 0;
+    return *this;
+}
+
+void NativeTextOverlay::Text::SetText(const char *text)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigText(m_id, text);
+}
+
+void NativeTextOverlay::Text::SetText(const std::string &text)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigText(m_id, text.c_str());
+}
+
+void NativeTextOverlay::Text::SetVisible(bool visible)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigVisible(m_id, visible);
+}
+
+bool NativeTextOverlay::Text::IsVisible() const
+{
+    if (m_id == 0)
+        return false;
+
+    return GetConfigVisible(m_id);
+}
+
+void NativeTextOverlay::Text::SetPosition(
+    float normalizedX,
+    float normalizedY)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigPosition(m_id, normalizedX, normalizedY);
+}
+
+void NativeTextOverlay::Text::SetFontSize(float normalizedFontSize)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigFontSize(m_id, normalizedFontSize);
+}
+
+void NativeTextOverlay::Text::SetColor(
+    float red,
+    float green,
+    float blue,
+    float alpha)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigColor(m_id, red, green, blue, alpha);
+}
+
 void NativeTextOverlay::SetText(const char *text)
 {
-    try
-    {
-        std::string value = text != nullptr ? text : "";
-        std::lock_guard<std::mutex> lock(g_configMutex);
-        g_config.text = std::move(value);
-    }
-    catch (...)
-    {
-    }
+    SetConfigText(0, text);
 }
 
 void NativeTextOverlay::SetText(const std::string &text)
 {
-    SetText(text.c_str());
+    SetConfigText(0, text.c_str());
 }
 
 void NativeTextOverlay::SetVisible(bool visible)
 {
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.visible = visible;
+    SetConfigVisible(0, visible);
 }
 
 bool NativeTextOverlay::IsVisible()
 {
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    return g_config.visible;
+    return GetConfigVisible(0);
 }
 
 void NativeTextOverlay::SetPosition(float normalizedX, float normalizedY)
 {
-    if (!IsFiniteFloat(normalizedX) || !IsFiniteFloat(normalizedY))
-        return;
-
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.normalizedX = normalizedX;
-    g_config.normalizedY = normalizedY;
+    SetConfigPosition(0, normalizedX, normalizedY);
 }
 
 void NativeTextOverlay::SetFontSize(float normalizedFontSize)
 {
-    if (!IsFiniteFloat(normalizedFontSize) || normalizedFontSize <= 0.0f)
-        return;
-
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.fontSize = normalizedFontSize;
+    SetConfigFontSize(0, normalizedFontSize);
 }
 
 void NativeTextOverlay::SetColor(
@@ -426,19 +672,7 @@ void NativeTextOverlay::SetColor(
     float blue,
     float alpha)
 {
-    if (!IsFiniteFloat(red) ||
-        !IsFiniteFloat(green) ||
-        !IsFiniteFloat(blue) ||
-        !IsFiniteFloat(alpha))
-    {
-        return;
-    }
-
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.red = red < 0.0f ? 0.0f : (red > 1.0f ? 1.0f : red);
-    g_config.green = green < 0.0f ? 0.0f : (green > 1.0f ? 1.0f : green);
-    g_config.blue = blue < 0.0f ? 0.0f : (blue > 1.0f ? 1.0f : blue);
-    g_config.alpha = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
+    SetConfigColor(0, red, green, blue, alpha);
 }
 
 // Registration lives with the module itself.
