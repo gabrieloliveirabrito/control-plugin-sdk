@@ -1,0 +1,19 @@
+{
+  "class": "GlobalIDMap",
+  "program": "rl_rmdwin10_f.dll",
+  "project_path": "/rl_rmdwin10_f.dll",
+  "last_updated": "2026-12-30",
+  "references": [
+    {
+      "target": "GlobalIDMap_sm_pInstance",
+      "path": "reverse-engineering/globals/GlobalIDMap_sm_pInstance.json",
+      "description": "Singleton pointer exref referenced from coregame_rmdwin10_f.dll"
+    },
+    {
+      "target": "DynamicEntitySpawner",
+      "path": "reverse-engineering/classes/DynamicEntitySpawner/DynamicEntitySpawner.md",
+      "description": "Uses GlobalIDMap to resolve spawn/network GlobalIDs"
+    }
+  ],
+  "note": "See addresses/references.json for cross-entity references."
+}

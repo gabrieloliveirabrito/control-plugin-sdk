@@ -17,14 +17,19 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
 {
     constexpr UINT kMaxDx12Frames = 8;
+    constexpr UINT kMaxDx12TextItems = 64;
+    constexpr UINT kInvalidSrvSlot = 0xFFFFFFFFu;
 
     struct OverlayConfig
     {
@@ -39,6 +44,12 @@ namespace
         float alpha = 1.0f;
     };
 
+    struct OverlayItem
+    {
+        std::uint64_t id = 0;
+        OverlayConfig config;
+    };
+
     struct OverlayConstants
     {
         float rect[4];
@@ -51,6 +62,20 @@ namespace
         ID3D12Resource *resource = nullptr;
         ID3D12CommandAllocator *commandAllocator = nullptr;
         UINT64 fenceValue = 0;
+    };
+
+    struct Dx12TextEntry
+    {
+        ID3D12Resource *texture = nullptr;
+        ID3D12Resource *upload = nullptr;
+        UINT width = 0;
+        UINT height = 0;
+        UINT uploadRowPitch = 0;
+        D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON;
+        UINT srvSlot = kInvalidSrvSlot;
+        std::wstring cachedText;
+        float cachedFontSize = 0.0f;
+        bool dirty = true;
     };
 
     struct Dx12Backend
@@ -71,20 +96,23 @@ namespace
         D3D12_CPU_DESCRIPTOR_HANDLE srvCpuHandle{};
         D3D12_GPU_DESCRIPTOR_HANDLE srvGpuHandle{};
 
-        ID3D12Resource *textTexture = nullptr;
-        ID3D12Resource *textUpload = nullptr;
-        UINT textWidth = 0;
-        UINT textHeight = 0;
-        UINT textUploadRowPitch = 0;
-        D3D12_RESOURCE_STATES textState = D3D12_RESOURCE_STATE_COMMON;
-        std::wstring cachedText;
-        float cachedFontSize = 0.0f;
-        bool textDirty = true;
+        std::map<std::uint64_t, Dx12TextEntry> textEntries;
 
         UINT bufferWidth = 0;
         UINT bufferHeight = 0;
         DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
         Dx12Frame frames[kMaxDx12Frames];
+    };
+
+    struct Dx11TextEntry
+    {
+        ID3D11Texture2D *texture = nullptr;
+        ID3D11ShaderResourceView *srv = nullptr;
+        UINT width = 0;
+        UINT height = 0;
+        std::wstring cachedText;
+        float cachedFontSize = 0.0f;
+        bool dirty = true;
     };
 
     struct Dx11Backend
@@ -98,16 +126,10 @@ namespace
         ID3D11DepthStencilState *depthStencilState = nullptr;
         ID3D11SamplerState *samplerState = nullptr;
         ID3D11Buffer *constantBuffer = nullptr;
-        ID3D11Texture2D *textTexture = nullptr;
-        ID3D11ShaderResourceView *textSrv = nullptr;
+        std::map<std::uint64_t, Dx11TextEntry> textEntries;
         ID3D11RenderTargetView *rtv = nullptr;
-        UINT textWidth = 0;
-        UINT textHeight = 0;
         UINT bufferWidth = 0;
         UINT bufferHeight = 0;
-        std::wstring cachedText;
-        float cachedFontSize = 0.0f;
-        bool textDirty = true;
     };
 
     struct OverlayRenderer
@@ -134,6 +156,7 @@ namespace
         bool textFormatErrorLogged = false;
         bool drawErrorLogged = false;
         bool fontLogged = false;
+        bool dx12TextLimitLogged = false;
     };
 
     struct DummySwapChain
@@ -172,8 +195,24 @@ namespace
         UINT,
         ID3D12CommandList *const *);
 
-    std::mutex g_configMutex;
-    OverlayConfig g_config;
+    struct OverlayRegistry
+    {
+        std::mutex mutex;
+        std::map<std::uint64_t, OverlayConfig> items;
+        std::uint64_t nextId = 1;
+
+        OverlayRegistry()
+        {
+            // Id 0 is the default text used by the legacy static API.
+            items.emplace(0, OverlayConfig{});
+        }
+    };
+
+    OverlayRegistry &GetRegistry()
+    {
+        static OverlayRegistry registry;
+        return registry;
+    }
 
     // Renderer state is only touched from the swap chain Present/resize thread
     OverlayRenderer g_renderer;
@@ -266,6 +305,152 @@ namespace
             nullptr);
         result.pop_back();
         return result;
+    }
+
+    std::uint64_t CreateTextConfig()
+    {
+        try
+        {
+            OverlayRegistry &registry = GetRegistry();
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            const std::uint64_t id = registry.nextId++;
+            registry.items.emplace(id, OverlayConfig{});
+            return id;
+        }
+        catch (...)
+        {
+            return 0;
+        }
+    }
+
+    void DestroyTextConfig(std::uint64_t id)
+    {
+        if (id == 0)
+            return;
+
+        try
+        {
+            OverlayRegistry &registry = GetRegistry();
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            registry.items.erase(id);
+        }
+        catch (...)
+        {
+        }
+    }
+
+    void SetConfigText(std::uint64_t id, const char *text)
+    {
+        try
+        {
+            std::wstring wideText = Utf8ToWide(text);
+            OverlayRegistry &registry = GetRegistry();
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            auto it = registry.items.find(id);
+            if (it != registry.items.end())
+                it->second.text = std::move(wideText);
+        }
+        catch (...)
+        {
+        }
+    }
+
+    void SetConfigVisible(std::uint64_t id, bool visible)
+    {
+        OverlayRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        if (it != registry.items.end())
+            it->second.visible = visible;
+    }
+
+    bool GetConfigVisible(std::uint64_t id)
+    {
+        OverlayRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        return it != registry.items.end() && it->second.visible;
+    }
+
+    bool SetConfigPosition(std::uint64_t id, float x, float y)
+    {
+        if (!IsFiniteFloat(x) || !IsFiniteFloat(y))
+            return false;
+
+        OverlayRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        if (it == registry.items.end())
+            return false;
+
+        it->second.x = x;
+        it->second.y = y;
+        return true;
+    }
+
+    bool SetConfigFontSize(std::uint64_t id, float fontSize)
+    {
+        if (!IsFiniteFloat(fontSize) || fontSize < 1.0f)
+            return false;
+
+        OverlayRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        if (it == registry.items.end())
+            return false;
+
+        it->second.fontSize = fontSize;
+        return true;
+    }
+
+    bool SetConfigColor(
+        std::uint64_t id,
+        float red,
+        float green,
+        float blue,
+        float alpha)
+    {
+        if (!IsFiniteFloat(red) ||
+            !IsFiniteFloat(green) ||
+            !IsFiniteFloat(blue) ||
+            !IsFiniteFloat(alpha))
+        {
+            return false;
+        }
+
+        auto clampUnit = [](float value) -> float
+        {
+            return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+        };
+
+        OverlayRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        auto it = registry.items.find(id);
+        if (it == registry.items.end())
+            return false;
+
+        it->second.red = clampUnit(red);
+        it->second.green = clampUnit(green);
+        it->second.blue = clampUnit(blue);
+        it->second.alpha = clampUnit(alpha);
+        return true;
+    }
+
+    std::vector<OverlayItem> SnapshotVisibleItems()
+    {
+        std::vector<OverlayItem> items;
+        OverlayRegistry &registry = GetRegistry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        for (const auto &entry : registry.items)
+        {
+            if (!entry.second.visible || entry.second.text.empty())
+                continue;
+            OverlayItem item;
+            item.id = entry.first;
+            item.config = entry.second;
+            items.push_back(std::move(item));
+        }
+        return items;
     }
 
     ID3D12CommandQueue *AcquireCapturedQueue()
@@ -412,14 +597,52 @@ namespace
         return WaitForDx12FenceValue(highest, timeoutMs);
     }
 
+    void ReleaseDx12TextEntry(Dx12TextEntry &entry)
+    {
+        SafeRelease(entry.upload);
+        SafeRelease(entry.texture);
+        entry.width = 0;
+        entry.height = 0;
+        entry.uploadRowPitch = 0;
+        entry.state = D3D12_RESOURCE_STATE_COMMON;
+        entry.srvSlot = kInvalidSrvSlot;
+        entry.cachedText.clear();
+        entry.cachedFontSize = 0.0f;
+        entry.dirty = true;
+    }
+
+    void ReleaseDx12TextEntries(Dx12Backend &backend)
+    {
+        for (auto &item : backend.textEntries)
+            ReleaseDx12TextEntry(item.second);
+        backend.textEntries.clear();
+    }
+
+    void ReleaseDx11TextEntry(Dx11TextEntry &entry)
+    {
+        SafeRelease(entry.srv);
+        SafeRelease(entry.texture);
+        entry.width = 0;
+        entry.height = 0;
+        entry.cachedText.clear();
+        entry.cachedFontSize = 0.0f;
+        entry.dirty = true;
+    }
+
+    void ReleaseDx11TextEntries(Dx11Backend &backend)
+    {
+        for (auto &item : backend.textEntries)
+            ReleaseDx11TextEntry(item.second);
+        backend.textEntries.clear();
+    }
+
     void ReleaseDx12Backend()
     {
         // Make sure the GPU is done with overlay resources before releasing them.
         WaitForDx12Gpu(500);
+        ReleaseDx12TextEntries(g_renderer.dx12);
         ReleaseDx12Frames();
 
-        SafeRelease(g_renderer.dx12.textUpload);
-        SafeRelease(g_renderer.dx12.textTexture);
         SafeRelease(g_renderer.dx12.commandList);
         SafeRelease(g_renderer.dx12.pipelineState);
         SafeRelease(g_renderer.dx12.rootSignature);
@@ -440,13 +663,6 @@ namespace
         g_renderer.dx12.srvDescriptorSize = 0;
         g_renderer.dx12.srvCpuHandle = {};
         g_renderer.dx12.srvGpuHandle = {};
-        g_renderer.dx12.textWidth = 0;
-        g_renderer.dx12.textHeight = 0;
-        g_renderer.dx12.textUploadRowPitch = 0;
-        g_renderer.dx12.textState = D3D12_RESOURCE_STATE_COMMON;
-        g_renderer.dx12.cachedText.clear();
-        g_renderer.dx12.cachedFontSize = 0.0f;
-        g_renderer.dx12.textDirty = true;
         g_renderer.dx12.bufferWidth = 0;
         g_renderer.dx12.bufferHeight = 0;
         g_renderer.dx12.format = DXGI_FORMAT_UNKNOWN;
@@ -456,8 +672,7 @@ namespace
     {
         Dx11Backend &backend = g_renderer.dx11;
         SafeRelease(backend.rtv);
-        SafeRelease(backend.textSrv);
-        SafeRelease(backend.textTexture);
+        ReleaseDx11TextEntries(backend);
         SafeRelease(backend.constantBuffer);
         SafeRelease(backend.samplerState);
         SafeRelease(backend.depthStencilState);
@@ -467,13 +682,8 @@ namespace
         SafeRelease(backend.vertexShader);
         SafeRelease(backend.context);
         SafeRelease(backend.device);
-        backend.textWidth = 0;
-        backend.textHeight = 0;
         backend.bufferWidth = 0;
         backend.bufferHeight = 0;
-        backend.cachedText.clear();
-        backend.cachedFontSize = 0.0f;
-        backend.textDirty = true;
         g_renderer.dx11PureActive = false;
     }
 
@@ -510,6 +720,7 @@ namespace
         g_renderer.textFormatErrorLogged = false;
         g_renderer.drawErrorLogged = false;
         g_renderer.fontLogged = false;
+        g_renderer.dx12TextLimitLogged = false;
         g_renderer.swapChainFormat = DXGI_FORMAT_UNKNOWN;
     }
 
@@ -981,7 +1192,7 @@ namespace
 
         D3D12_DESCRIPTOR_HEAP_DESC srvHeapDescription{};
         srvHeapDescription.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        srvHeapDescription.NumDescriptors = 1;
+        srvHeapDescription.NumDescriptors = kMaxDx12TextItems;
         srvHeapDescription.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         hr = backend.device->CreateDescriptorHeap(
             &srvHeapDescription,
@@ -1811,22 +2022,23 @@ namespace
     }
 
     bool EnsureDx11TextResources(
+        Dx11Backend &backend,
+        Dx11TextEntry &entry,
         const std::vector<unsigned char> &pixels,
         UINT width,
         UINT height)
     {
-        Dx11Backend &backend = g_renderer.dx11;
         Logger &logger = GetOverlayLogger();
 
-        if (backend.textTexture == nullptr ||
-            backend.textSrv == nullptr ||
-            backend.textWidth != width ||
-            backend.textHeight != height)
+        if (entry.texture == nullptr ||
+            entry.srv == nullptr ||
+            entry.width != width ||
+            entry.height != height)
         {
-            SafeRelease(backend.textSrv);
-            SafeRelease(backend.textTexture);
-            backend.textWidth = 0;
-            backend.textHeight = 0;
+            SafeRelease(entry.srv);
+            SafeRelease(entry.texture);
+            entry.width = 0;
+            entry.height = 0;
 
             D3D11_TEXTURE2D_DESC textureDescription{};
             textureDescription.Width = width;
@@ -1841,8 +2053,8 @@ namespace
             HRESULT hr = backend.device->CreateTexture2D(
                 &textureDescription,
                 nullptr,
-                &backend.textTexture);
-            if (FAILED(hr) || backend.textTexture == nullptr)
+                &entry.texture);
+            if (FAILED(hr) || entry.texture == nullptr)
             {
                 if (!g_renderer.dx11BackendErrorLogged)
                 {
@@ -1860,10 +2072,10 @@ namespace
             viewDescription.Texture2D.MostDetailedMip = 0;
             viewDescription.Texture2D.MipLevels = 1;
             hr = backend.device->CreateShaderResourceView(
-                backend.textTexture,
+                entry.texture,
                 &viewDescription,
-                &backend.textSrv);
-            if (FAILED(hr) || backend.textSrv == nullptr)
+                &entry.srv);
+            if (FAILED(hr) || entry.srv == nullptr)
             {
                 if (!g_renderer.dx11BackendErrorLogged)
                 {
@@ -1872,16 +2084,16 @@ namespace
                         static_cast<unsigned long>(hr));
                     g_renderer.dx11BackendErrorLogged = true;
                 }
-                SafeRelease(backend.textTexture);
+                SafeRelease(entry.texture);
                 return false;
             }
 
-            backend.textWidth = width;
-            backend.textHeight = height;
+            entry.width = width;
+            entry.height = height;
         }
 
         backend.context->UpdateSubresource(
-            backend.textTexture,
+            entry.texture,
             0,
             nullptr,
             pixels.data(),
@@ -1890,7 +2102,7 @@ namespace
         return true;
     }
 
-    HRESULT RenderDx11PureOverlay(const OverlayConfig &config)
+    HRESULT RenderDx11PureOverlay(const std::vector<OverlayItem> &items)
     {
         Dx11Backend &backend = g_renderer.dx11;
         Logger &logger = GetOverlayLogger();
@@ -1909,16 +2121,47 @@ namespace
             return E_FAIL;
         }
 
-        if (backend.cachedText != config.text ||
-            backend.cachedFontSize != config.fontSize)
+        // Release cached textures for text instances that no longer exist.
+        for (auto it = backend.textEntries.begin();
+             it != backend.textEntries.end();)
         {
-            backend.cachedText = config.text;
-            backend.cachedFontSize = config.fontSize;
-            backend.textDirty = true;
+            bool stillUsed = false;
+            for (const OverlayItem &item : items)
+            {
+                if (item.id == it->first)
+                {
+                    stillUsed = true;
+                    break;
+                }
+            }
+
+            if (!stillUsed)
+            {
+                ReleaseDx11TextEntry(it->second);
+                it = backend.textEntries.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
         }
 
-        if (backend.textDirty)
+        for (const OverlayItem &item : items)
         {
+            const OverlayConfig &config = item.config;
+            Dx11TextEntry &entry = backend.textEntries[item.id];
+
+            if (entry.cachedText != config.text ||
+                entry.cachedFontSize != config.fontSize)
+            {
+                entry.cachedText = config.text;
+                entry.cachedFontSize = config.fontSize;
+                entry.dirty = true;
+            }
+
+            if (!entry.dirty)
+                continue;
+
             std::vector<unsigned char> pixels;
             UINT width = 0;
             UINT height = 0;
@@ -1936,11 +2179,18 @@ namespace
                     logger.Warn("Failed to rasterize overlay text with GDI");
                     g_renderer.drawErrorLogged = true;
                 }
-                return E_FAIL;
+                continue;
             }
 
-            if (!EnsureDx11TextResources(pixels, width, height))
-                return E_FAIL;
+            if (!EnsureDx11TextResources(
+                    backend,
+                    entry,
+                    pixels,
+                    width,
+                    height))
+            {
+                continue;
+            }
 
             if (!g_renderer.fontLogged)
             {
@@ -1954,43 +2204,18 @@ namespace
                 g_renderer.fontLogged = true;
             }
 
-            backend.textDirty = false;
+            entry.dirty = false;
         }
 
         if (!g_renderer.frameInfoLogged)
         {
             logger.Info(
-                "DX11 overlay back buffer %ux%u, text %ux%u",
+                "DX11 overlay back buffer %ux%u, %zu visible text item(s)",
                 static_cast<unsigned int>(backend.bufferWidth),
                 static_cast<unsigned int>(backend.bufferHeight),
-                static_cast<unsigned int>(backend.textWidth),
-                static_cast<unsigned int>(backend.textHeight));
+                items.size());
             g_renderer.frameInfoLogged = true;
         }
-
-        OverlayConstants constants{};
-        constants.rect[0] = config.x;
-        constants.rect[1] = config.y;
-        constants.rect[2] = static_cast<float>(backend.textWidth);
-        constants.rect[3] = static_cast<float>(backend.textHeight);
-        constants.color[0] = config.red;
-        constants.color[1] = config.green;
-        constants.color[2] = config.blue;
-        constants.color[3] = config.alpha;
-        constants.viewport[0] = static_cast<float>(backend.bufferWidth);
-        constants.viewport[1] = static_cast<float>(backend.bufferHeight);
-
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        HRESULT hr = backend.context->Map(
-            backend.constantBuffer,
-            0,
-            D3D11_MAP_WRITE_DISCARD,
-            0,
-            &mapped);
-        if (FAILED(hr) || mapped.pData == nullptr)
-            return FAILED(hr) ? hr : E_FAIL;
-        std::memcpy(mapped.pData, &constants, sizeof(constants));
-        backend.context->Unmap(backend.constantBuffer, 0);
 
         ID3D11DeviceContext *context = backend.context;
 
@@ -2081,15 +2306,57 @@ namespace
         context->DSSetShader(nullptr, nullptr, 0);
         context->CSSetShader(nullptr, nullptr, 0);
 
-        ID3D11ShaderResourceView *overlaySrv = backend.textSrv;
-        context->PSSetShaderResources(0, 1, &overlaySrv);
         ID3D11SamplerState *overlaySampler = backend.samplerState;
         context->PSSetSamplers(0, 1, &overlaySampler);
         ID3D11Buffer *overlayConstantBuffer = backend.constantBuffer;
         context->VSSetConstantBuffers(0, 1, &overlayConstantBuffer);
         context->PSSetConstantBuffers(0, 1, &overlayConstantBuffer);
 
-        context->Draw(6, 0);
+        bool drewAny = false;
+        HRESULT drawResult = S_OK;
+        for (const OverlayItem &item : items)
+        {
+            auto entryIt = backend.textEntries.find(item.id);
+            if (entryIt == backend.textEntries.end())
+                continue;
+
+            Dx11TextEntry &entry = entryIt->second;
+            if (entry.srv == nullptr || entry.width == 0 || entry.height == 0)
+                continue;
+
+            const OverlayConfig &config = item.config;
+            OverlayConstants constants{};
+            constants.rect[0] = config.x;
+            constants.rect[1] = config.y;
+            constants.rect[2] = static_cast<float>(entry.width);
+            constants.rect[3] = static_cast<float>(entry.height);
+            constants.color[0] = config.red;
+            constants.color[1] = config.green;
+            constants.color[2] = config.blue;
+            constants.color[3] = config.alpha;
+            constants.viewport[0] = static_cast<float>(backend.bufferWidth);
+            constants.viewport[1] = static_cast<float>(backend.bufferHeight);
+
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            const HRESULT hr = context->Map(
+                backend.constantBuffer,
+                0,
+                D3D11_MAP_WRITE_DISCARD,
+                0,
+                &mapped);
+            if (FAILED(hr) || mapped.pData == nullptr)
+            {
+                drawResult = FAILED(hr) ? hr : E_FAIL;
+                break;
+            }
+            std::memcpy(mapped.pData, &constants, sizeof(constants));
+            context->Unmap(backend.constantBuffer, 0);
+
+            ID3D11ShaderResourceView *overlaySrv = entry.srv;
+            context->PSSetShaderResources(0, 1, &overlaySrv);
+            context->Draw(6, 0);
+            drewAny = true;
+        }
 
         context->OMSetRenderTargets(
             D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,
@@ -2131,6 +2398,9 @@ namespace
         SafeRelease(savedVsConstantBuffer);
         SafeRelease(savedPsConstantBuffer);
 
+        if (!drewAny)
+            return drawResult != S_OK ? drawResult : E_FAIL;
+
         if (!g_renderer.drawResultLogged)
         {
             logger.Info("DX11 overlay first draw submitted");
@@ -2140,25 +2410,63 @@ namespace
         return S_OK;
     }
 
+    D3D12_CPU_DESCRIPTOR_HANDLE GetDx12SrvCpuHandle(
+        const Dx12Backend &backend,
+        UINT slot)
+    {
+        D3D12_CPU_DESCRIPTOR_HANDLE handle = backend.srvCpuHandle;
+        handle.ptr += static_cast<SIZE_T>(slot) * backend.srvDescriptorSize;
+        return handle;
+    }
+
+    D3D12_GPU_DESCRIPTOR_HANDLE GetDx12SrvGpuHandle(
+        const Dx12Backend &backend,
+        UINT slot)
+    {
+        D3D12_GPU_DESCRIPTOR_HANDLE handle = backend.srvGpuHandle;
+        handle.ptr += static_cast<UINT64>(slot) * backend.srvDescriptorSize;
+        return handle;
+    }
+
+    UINT AllocateDx12SrvSlot(const Dx12Backend &backend)
+    {
+        bool used[kMaxDx12TextItems] = {};
+        for (const auto &item : backend.textEntries)
+        {
+            const UINT slot = item.second.srvSlot;
+            if (slot < kMaxDx12TextItems)
+                used[slot] = true;
+        }
+
+        for (UINT slot = 0; slot < kMaxDx12TextItems; ++slot)
+        {
+            if (!used[slot])
+                return slot;
+        }
+        return kInvalidSrvSlot;
+    }
+
     bool EnsureDx12TextResources(
+        Dx12Backend &backend,
+        Dx12TextEntry &entry,
+        UINT srvSlot,
         const std::vector<unsigned char> &pixels,
         UINT width,
         UINT height)
     {
-        Dx12Backend &backend = g_renderer.dx12;
         Logger &logger = GetOverlayLogger();
 
-        if (backend.textTexture == nullptr ||
-            backend.textUpload == nullptr ||
-            backend.textWidth != width ||
-            backend.textHeight != height)
+        if (entry.texture == nullptr ||
+            entry.upload == nullptr ||
+            entry.width != width ||
+            entry.height != height)
         {
-            SafeRelease(backend.textUpload);
-            SafeRelease(backend.textTexture);
-            backend.textWidth = 0;
-            backend.textHeight = 0;
-            backend.textUploadRowPitch = 0;
-            backend.textState = D3D12_RESOURCE_STATE_COMMON;
+            SafeRelease(entry.upload);
+            SafeRelease(entry.texture);
+            entry.width = 0;
+            entry.height = 0;
+            entry.uploadRowPitch = 0;
+            entry.state = D3D12_RESOURCE_STATE_COMMON;
 
             const UINT rowPitch =
                 (width * 4 + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1) &
@@ -2187,8 +2495,8 @@ namespace
                 D3D12_RESOURCE_STATE_COPY_DEST,
                 nullptr,
                 __uuidof(ID3D12Resource),
-                reinterpret_cast<void **>(&backend.textTexture));
-            if (FAILED(hr) || backend.textTexture == nullptr)
+                reinterpret_cast<void **>(&entry.texture));
+            if (FAILED(hr) || entry.texture == nullptr)
             {
                 if (!g_renderer.dx12BackendErrorLogged)
                 {
@@ -2221,8 +2529,8 @@ namespace
                 D3D12_RESOURCE_STATE_GENERIC_READ,
                 nullptr,
                 __uuidof(ID3D12Resource),
-                reinterpret_cast<void **>(&backend.textUpload));
-            if (FAILED(hr) || backend.textUpload == nullptr)
+                reinterpret_cast<void **>(&entry.upload));
+            if (FAILED(hr) || entry.upload == nullptr)
             {
                 if (!g_renderer.dx12BackendErrorLogged)
                 {
@@ -2231,14 +2539,15 @@ namespace
                         static_cast<unsigned long>(hr));
                     g_renderer.dx12BackendErrorLogged = true;
                 }
-                SafeRelease(backend.textTexture);
+                SafeRelease(entry.texture);
                 return false;
             }
 
-            backend.textWidth = width;
-            backend.textHeight = height;
-            backend.textUploadRowPitch = rowPitch;
-            backend.textState = D3D12_RESOURCE_STATE_COPY_DEST;
+            entry.width = width;
+            entry.height = height;
+            entry.uploadRowPitch = rowPitch;
+            entry.state = D3D12_RESOURCE_STATE_COPY_DEST;
+            entry.srvSlot = srvSlot;
 
             D3D12_SHADER_RESOURCE_VIEW_DESC viewDescription{};
             viewDescription.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -2248,14 +2557,14 @@ namespace
             viewDescription.Texture2D.MipLevels = 1;
             viewDescription.Texture2D.MostDetailedMip = 0;
             backend.device->CreateShaderResourceView(
-                backend.textTexture,
+                entry.texture,
                 &viewDescription,
-                backend.srvCpuHandle);
+                GetDx12SrvCpuHandle(backend, srvSlot));
         }
 
         D3D12_RANGE readRange{0, 0};
         void *mapped = nullptr;
-        const HRESULT mapStatus = backend.textUpload->Map(
+        const HRESULT mapStatus = entry.upload->Map(
             0,
             &readRange,
             &mapped);
@@ -2266,11 +2575,11 @@ namespace
         for (UINT row = 0; row < height; ++row)
         {
             std::memcpy(
-                destination + static_cast<std::size_t>(row) * backend.textUploadRowPitch,
+                destination + static_cast<std::size_t>(row) * entry.uploadRowPitch,
                 pixels.data() + static_cast<std::size_t>(row) * width * 4,
                 static_cast<std::size_t>(width) * 4);
         }
-        backend.textUpload->Unmap(0, nullptr);
+        entry.upload->Unmap(0, nullptr);
         return true;
     }
 
@@ -2292,7 +2601,7 @@ namespace
 
     HRESULT RenderDx12Overlay(
         IDXGISwapChain *swapChain,
-        const OverlayConfig &config)
+        const std::vector<OverlayItem> &items)
     {
         Dx12Backend &backend = g_renderer.dx12;
         Logger &logger = GetOverlayLogger();
@@ -2353,21 +2662,99 @@ namespace
                 rtvHandle);
         }
 
-        if (backend.cachedText != config.text ||
-            backend.cachedFontSize != config.fontSize)
+        // Release cached textures for text instances that no longer exist.
+        bool hasStaleEntries = false;
+        for (const auto &item : backend.textEntries)
         {
-            backend.cachedText = config.text;
-            backend.cachedFontSize = config.fontSize;
-            backend.textDirty = true;
+            bool stillUsed = false;
+            for (const OverlayItem &overlayItem : items)
+            {
+                if (overlayItem.id == item.first)
+                {
+                    stillUsed = true;
+                    break;
+                }
+            }
+            if (!stillUsed)
+            {
+                hasStaleEntries = true;
+                break;
+            }
         }
 
-        bool needUpload = backend.textDirty;
-        std::wstring faceName;
-        if (needUpload)
+        if (hasStaleEntries)
         {
+            if (!WaitForDx12Gpu())
+            {
+                logger.Warn(
+                    "Timed out waiting for Direct3D 12 GPU before releasing text resources");
+                return E_FAIL;
+            }
+
+            for (auto it = backend.textEntries.begin();
+                 it != backend.textEntries.end();)
+            {
+                bool stillUsed = false;
+                for (const OverlayItem &overlayItem : items)
+                {
+                    if (overlayItem.id == it->first)
+                    {
+                        stillUsed = true;
+                        break;
+                    }
+                }
+
+                if (!stillUsed)
+                {
+                    ReleaseDx12TextEntry(it->second);
+                    it = backend.textEntries.erase(it);
+                }
+                else
+                {
+                    ++it;
+                }
+            }
+        }
+
+        for (const OverlayItem &item : items)
+        {
+            const OverlayConfig &config = item.config;
+            auto emplaceResult =
+                backend.textEntries.emplace(item.id, Dx12TextEntry{});
+            Dx12TextEntry &entry = emplaceResult.first->second;
+
+            if (emplaceResult.second)
+            {
+                entry.srvSlot = AllocateDx12SrvSlot(backend);
+                if (entry.srvSlot == kInvalidSrvSlot)
+                {
+                    backend.textEntries.erase(emplaceResult.first);
+                    if (!g_renderer.dx12TextLimitLogged)
+                    {
+                        logger.Warn(
+                            "Direct3D 12 text overlay item limit (%u) reached; extra text skipped",
+                            static_cast<unsigned int>(kMaxDx12TextItems));
+                        g_renderer.dx12TextLimitLogged = true;
+                    }
+                    continue;
+                }
+            }
+
+            if (entry.cachedText != config.text ||
+                entry.cachedFontSize != config.fontSize)
+            {
+                entry.cachedText = config.text;
+                entry.cachedFontSize = config.fontSize;
+                entry.dirty = true;
+            }
+
+            if (!entry.dirty)
+                continue;
+
             std::vector<unsigned char> pixels;
             UINT width = 0;
             UINT height = 0;
+            std::wstring faceName;
             if (!RenderOverlayTextBitmap(
                     config.text,
                     config.fontSize,
@@ -2381,17 +2768,26 @@ namespace
                     logger.Warn("Failed to rasterize overlay text with GDI");
                     g_renderer.drawErrorLogged = true;
                 }
-                return E_FAIL;
+                continue;
             }
 
             if (!WaitForDx12Gpu())
             {
-                logger.Warn("Timed out waiting for Direct3D 12 GPU before text upload");
+                logger.Warn(
+                    "Timed out waiting for Direct3D 12 GPU before text upload");
                 return E_FAIL;
             }
 
-            if (!EnsureDx12TextResources(pixels, width, height))
+            if (!EnsureDx12TextResources(
+                    backend,
+                    entry,
+                    entry.srvSlot,
+                    pixels,
+                    width,
+                    height))
+            {
                 return E_FAIL;
+            }
 
             if (!g_renderer.fontLogged)
             {
@@ -2425,38 +2821,49 @@ namespace
             return hr;
 
         ID3D12GraphicsCommandList *commandList = backend.commandList;
-        if (needUpload)
+
+        for (const OverlayItem &item : items)
         {
-            if (backend.textState != D3D12_RESOURCE_STATE_COPY_DEST)
+            auto entryIt = backend.textEntries.find(item.id);
+            if (entryIt == backend.textEntries.end())
+                continue;
+
+            Dx12TextEntry &entry = entryIt->second;
+            if (!entry.dirty)
+                continue;
+            if (entry.texture == nullptr || entry.upload == nullptr)
+                continue;
+
+            if (entry.state != D3D12_RESOURCE_STATE_COPY_DEST)
             {
                 D3D12_RESOURCE_BARRIER uploadBarrier{};
                 uploadBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-                uploadBarrier.Transition.pResource = backend.textTexture;
+                uploadBarrier.Transition.pResource = entry.texture;
                 uploadBarrier.Transition.Subresource =
                     D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-                uploadBarrier.Transition.StateBefore = backend.textState;
+                uploadBarrier.Transition.StateBefore = entry.state;
                 uploadBarrier.Transition.StateAfter =
                     D3D12_RESOURCE_STATE_COPY_DEST;
                 commandList->ResourceBarrier(1, &uploadBarrier);
-                backend.textState = D3D12_RESOURCE_STATE_COPY_DEST;
+                entry.state = D3D12_RESOURCE_STATE_COPY_DEST;
             }
 
             D3D12_TEXTURE_COPY_LOCATION destination{};
-            destination.pResource = backend.textTexture;
+            destination.pResource = entry.texture;
             destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
             destination.SubresourceIndex = 0;
 
             D3D12_TEXTURE_COPY_LOCATION source{};
-            source.pResource = backend.textUpload;
+            source.pResource = entry.upload;
             source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
             source.PlacedFootprint.Offset = 0;
             source.PlacedFootprint.Footprint.Format =
                 DXGI_FORMAT_B8G8R8A8_UNORM;
-            source.PlacedFootprint.Footprint.Width = backend.textWidth;
-            source.PlacedFootprint.Footprint.Height = backend.textHeight;
+            source.PlacedFootprint.Footprint.Width = entry.width;
+            source.PlacedFootprint.Footprint.Height = entry.height;
             source.PlacedFootprint.Footprint.Depth = 1;
             source.PlacedFootprint.Footprint.RowPitch =
-                backend.textUploadRowPitch;
+                entry.uploadRowPitch;
 
             commandList->CopyTextureRegion(
                 &destination,
@@ -2468,7 +2875,7 @@ namespace
 
             D3D12_RESOURCE_BARRIER sampleBarrier{};
             sampleBarrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-            sampleBarrier.Transition.pResource = backend.textTexture;
+            sampleBarrier.Transition.pResource = entry.texture;
             sampleBarrier.Transition.Subresource =
                 D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
             sampleBarrier.Transition.StateBefore =
@@ -2476,19 +2883,18 @@ namespace
             sampleBarrier.Transition.StateAfter =
                 D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
             commandList->ResourceBarrier(1, &sampleBarrier);
-            backend.textState = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-            backend.textDirty = false;
+            entry.state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+            entry.dirty = false;
         }
 
         if (!g_renderer.frameInfoLogged)
         {
             logger.Info(
-                "DX12 overlay frame %u, back buffer %ux%u, text %ux%u",
+                "DX12 overlay frame %u, back buffer %ux%u, %zu visible text item(s)",
                 static_cast<unsigned int>(frameIndex),
                 static_cast<unsigned int>(backend.bufferWidth),
                 static_cast<unsigned int>(backend.bufferHeight),
-                static_cast<unsigned int>(backend.textWidth),
-                static_cast<unsigned int>(backend.textHeight));
+                items.size());
             g_renderer.frameInfoLogged = true;
         }
 
@@ -2529,30 +2935,50 @@ namespace
         commandList->SetPipelineState(backend.pipelineState);
         ID3D12DescriptorHeap *heaps[1] = {backend.srvHeap};
         commandList->SetDescriptorHeaps(1, heaps);
-        commandList->SetGraphicsRootDescriptorTable(1, backend.srvGpuHandle);
 
-        OverlayConstants constants{};
-        constants.rect[0] = config.x;
-        constants.rect[1] = config.y;
-        constants.rect[2] = static_cast<float>(backend.textWidth);
-        constants.rect[3] = static_cast<float>(backend.textHeight);
-        constants.color[0] = config.red;
-        constants.color[1] = config.green;
-        constants.color[2] = config.blue;
-        constants.color[3] = config.alpha;
-        constants.viewport[0] = static_cast<float>(backend.bufferWidth);
-        constants.viewport[1] = static_cast<float>(backend.bufferHeight);
-        constants.viewport[2] = 0.0f;
-        constants.viewport[3] = 0.0f;
-        commandList->SetGraphicsRoot32BitConstants(
-            0,
-            12,
-            &constants,
-            0);
+        for (const OverlayItem &item : items)
+        {
+            auto entryIt = backend.textEntries.find(item.id);
+            if (entryIt == backend.textEntries.end())
+                continue;
 
-        commandList->IASetPrimitiveTopology(
-            D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        commandList->DrawInstanced(6, 1, 0, 0);
+            Dx12TextEntry &entry = entryIt->second;
+            if (entry.texture == nullptr ||
+                entry.srvSlot == kInvalidSrvSlot ||
+                entry.width == 0 ||
+                entry.height == 0)
+            {
+                continue;
+            }
+
+            commandList->SetGraphicsRootDescriptorTable(
+                1,
+                GetDx12SrvGpuHandle(backend, entry.srvSlot));
+
+            const OverlayConfig &config = item.config;
+            OverlayConstants constants{};
+            constants.rect[0] = config.x;
+            constants.rect[1] = config.y;
+            constants.rect[2] = static_cast<float>(entry.width);
+            constants.rect[3] = static_cast<float>(entry.height);
+            constants.color[0] = config.red;
+            constants.color[1] = config.green;
+            constants.color[2] = config.blue;
+            constants.color[3] = config.alpha;
+            constants.viewport[0] = static_cast<float>(backend.bufferWidth);
+            constants.viewport[1] = static_cast<float>(backend.bufferHeight);
+            constants.viewport[2] = 0.0f;
+            constants.viewport[3] = 0.0f;
+            commandList->SetGraphicsRoot32BitConstants(
+                0,
+                12,
+                &constants,
+                0);
+
+            commandList->IASetPrimitiveTopology(
+                D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            commandList->DrawInstanced(6, 1, 0, 0);
+        }
 
         presentBarrier.Transition.StateBefore =
             D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -2595,22 +3021,48 @@ namespace
         return S_OK;
     }
 
-    HRESULT RenderDx11Overlay(const OverlayConfig &config)
+    HRESULT RenderDx11Overlay(const std::vector<OverlayItem> &items)
     {
         if (g_renderer.dx11Target == nullptr)
             return E_FAIL;
 
         const D2D1_SIZE_F renderSize = g_renderer.dx11Target->GetSize();
-        if (renderSize.width <= config.x || renderSize.height <= config.y)
-            return S_OK;
+        HRESULT lastStatus = S_OK;
+        bool drewAny = false;
+        for (const OverlayItem &item : items)
+        {
+            const OverlayConfig &config = item.config;
+            if (renderSize.width <= config.x || renderSize.height <= config.y)
+                continue;
 
-        const D2D1_RECT_F layoutRect = D2D1::RectF(
-            config.x,
-            config.y,
-            renderSize.width,
-            renderSize.height);
+            EnsureTextFormat(config.fontSize);
+            if (g_renderer.textFormat == nullptr)
+            {
+                lastStatus = E_FAIL;
+                continue;
+            }
 
-        return DrawOverlayText(g_renderer.dx11Target, config, layoutRect);
+            const D2D1_RECT_F layoutRect = D2D1::RectF(
+                config.x,
+                config.y,
+                renderSize.width,
+                renderSize.height);
+
+            const HRESULT drawStatus = DrawOverlayText(
+                g_renderer.dx11Target,
+                config,
+                layoutRect);
+            if (drawStatus == D2DERR_RECREATE_TARGET)
+                return drawStatus;
+            if (FAILED(drawStatus))
+            {
+                lastStatus = drawStatus;
+                continue;
+            }
+            drewAny = true;
+        }
+
+        return drewAny || lastStatus == S_OK ? S_OK : lastStatus;
     }
 
     void RenderOverlay(IDXGISwapChain *swapChain)
@@ -2618,13 +3070,8 @@ namespace
         if (swapChain == nullptr)
             return;
 
-        OverlayConfig config;
-        {
-            std::lock_guard<std::mutex> lock(g_configMutex);
-            config = g_config;
-        }
-
-        if (!config.visible || config.text.empty())
+        const std::vector<OverlayItem> items = SnapshotVisibleItems();
+        if (items.empty())
             return;
 
         bool needsTarget = g_renderer.swapChain != swapChain;
@@ -2656,18 +3103,15 @@ namespace
         HRESULT drawStatus = S_OK;
         if (g_renderer.swapChainIsDx12)
         {
-            drawStatus = RenderDx12Overlay(swapChain, config);
+            drawStatus = RenderDx12Overlay(swapChain, items);
         }
         else if (g_renderer.dx11PureActive)
         {
-            drawStatus = RenderDx11PureOverlay(config);
+            drawStatus = RenderDx11PureOverlay(items);
         }
         else
         {
-            EnsureTextFormat(config.fontSize);
-            if (g_renderer.textFormat == nullptr)
-                return;
-            drawStatus = RenderDx11Overlay(config);
+            drawStatus = RenderDx11Overlay(items);
         }
 
         if (drawStatus == D2DERR_RECREATE_TARGET)
@@ -3077,53 +3521,126 @@ void TextOverlay::RemoveHooks()
     g_hooksInstalled.store(false);
 }
 
+TextOverlay::Text::Text()
+    : m_id(CreateTextConfig())
+{
+}
+
+TextOverlay::Text::Text(std::uint64_t id)
+    : m_id(id)
+{
+}
+
+TextOverlay::Text::~Text()
+{
+    DestroyTextConfig(m_id);
+}
+
+TextOverlay::Text::Text(Text &&other) noexcept
+    : m_id(other.m_id)
+{
+    other.m_id = 0;
+}
+
+TextOverlay::Text &TextOverlay::Text::operator=(Text &&other) noexcept
+{
+    if (this == &other)
+        return *this;
+
+    DestroyTextConfig(m_id);
+    m_id = other.m_id;
+    other.m_id = 0;
+    return *this;
+}
+
+void TextOverlay::Text::SetText(const char *text)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigText(m_id, text);
+}
+
+void TextOverlay::Text::SetText(const std::string &text)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigText(m_id, text.c_str());
+}
+
+void TextOverlay::Text::SetVisible(bool visible)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigVisible(m_id, visible);
+}
+
+bool TextOverlay::Text::IsVisible() const
+{
+    if (m_id == 0)
+        return false;
+
+    return GetConfigVisible(m_id);
+}
+
+void TextOverlay::Text::SetPosition(float x, float y)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigPosition(m_id, x, y);
+}
+
+void TextOverlay::Text::SetFontSize(float fontSize)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigFontSize(m_id, fontSize);
+}
+
+void TextOverlay::Text::SetColor(
+    float red,
+    float green,
+    float blue,
+    float alpha)
+{
+    if (m_id == 0)
+        return;
+
+    SetConfigColor(m_id, red, green, blue, alpha);
+}
+
 void TextOverlay::SetText(const char *text)
 {
-    try
-    {
-        std::wstring wideText = Utf8ToWide(text);
-        std::lock_guard<std::mutex> lock(g_configMutex);
-        g_config.text = std::move(wideText);
-    }
-    catch (...)
-    {
-    }
+    SetConfigText(0, text);
 }
 
 void TextOverlay::SetText(const std::string &text)
 {
-    SetText(text.c_str());
+    SetConfigText(0, text.c_str());
 }
 
 void TextOverlay::SetVisible(bool visible)
 {
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.visible = visible;
+    SetConfigVisible(0, visible);
 }
 
 bool TextOverlay::IsVisible()
 {
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    return g_config.visible;
+    return GetConfigVisible(0);
 }
 
 void TextOverlay::SetPosition(float x, float y)
 {
-    if (!IsFiniteFloat(x) || !IsFiniteFloat(y))
-        return;
-
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.x = x;
-    g_config.y = y;
+    SetConfigPosition(0, x, y);
 }
 
 void TextOverlay::SetFontSize(float fontSize)
 {
-    if (!IsFiniteFloat(fontSize) || fontSize < 1.0f)
-        return;
-
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.fontSize = fontSize;
+    SetConfigFontSize(0, fontSize);
 }
 
 void TextOverlay::SetColor(
@@ -3132,19 +3649,7 @@ void TextOverlay::SetColor(
     float blue,
     float alpha)
 {
-    if (!IsFiniteFloat(red) ||
-        !IsFiniteFloat(green) ||
-        !IsFiniteFloat(blue) ||
-        !IsFiniteFloat(alpha))
-    {
-        return;
-    }
-
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.red = red < 0.0f ? 0.0f : (red > 1.0f ? 1.0f : red);
-    g_config.green = green < 0.0f ? 0.0f : (green > 1.0f ? 1.0f : green);
-    g_config.blue = blue < 0.0f ? 0.0f : (blue > 1.0f ? 1.0f : blue);
-    g_config.alpha = alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
+    SetConfigColor(0, red, green, blue, alpha);
 }
 
 // Registration lives with the module itself.

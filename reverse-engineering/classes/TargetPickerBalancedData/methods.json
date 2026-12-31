@@ -1,0 +1,10 @@
+{
+  "class": "TargetPickerBalancedData",
+  "program": "coregame_rmdwin10_f.dll",
+  "methods": [
+    {"name": "ClassTypeInfoImplementation::vfunction1", "address": "1804061c0", "description": "returns typename content::TargetPickerBalancedData"},
+    {"name": "ClassTypeInfoImplementation::vfunction2", "address": "1804061d0", "description": "CRC32 of typename"},
+    {"name": "property reader (FUN_180463af0)", "address": "180463af0", "description": "registers/reads all TargetPickerBalancedData fields incl. m_fPlayerAimingAtEntityMultiplier"}
+  ],
+  "last_updated": "2026-12-30"
+}

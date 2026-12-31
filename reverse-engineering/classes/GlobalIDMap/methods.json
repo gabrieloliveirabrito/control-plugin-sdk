@@ -1,0 +1,63 @@
+{
+  "class": "GlobalIDMap",
+  "methods": [
+    {
+      "name": "GlobalIDMap",
+      "address": "1801ba8a0",
+      "description": "constructor (int capacity parameter)"
+    },
+    {
+      "name": "~GlobalIDMap",
+      "address": "1801babf0",
+      "description": "destructor"
+    },
+    {
+      "name": "registerID",
+      "address": "1801bac60",
+      "description": "void (const GlobalID&, void*): registers object pointer under GlobalID"
+    },
+    {
+      "name": "unregisterID",
+      "address": "1801baeb0",
+      "description": "void (const GlobalID&): removes registration"
+    },
+    {
+      "name": "getPointer",
+      "address": "1801baff0",
+      "description": "void* (const GlobalID&) const: resolves GlobalID to registered pointer, or null when missing"
+    },
+    {
+      "name": "getGlobalIDList",
+      "address": "1801bb0e0",
+      "description": "void (uint16 classId, r::Vector<r::GlobalID, r::ScratchPadAllocator<r::GlobalID>>&) const: collects entries whose (gid & 0x3fff) == classId"
+    },
+    {
+      "name": "getInstance",
+      "export": "?getInstance@GlobalIDMap@r@@SAPEAV12@XZ",
+      "description": "static singleton getter; exported from rl_rmdwin10_f.dll and rl_rmdwin7_f.dll"
+    },
+    {
+      "name": "getNumEntries",
+      "export": "?getNumEntries@GlobalIDMap@r@@QEBAHXZ",
+      "description": "active entry count; exported from both rl variants"
+    },
+    {
+      "name": "getMaxEntries",
+      "export": "?getMaxEntries@GlobalIDMap@r@@QEBAHXZ",
+      "description": "entry capacity ([this+0x40]); exported from both rl variants"
+    },
+    {
+      "name": "getValidityNumber",
+      "export": "?getValidityNumber@GlobalIDMap@r@@SAIXZ",
+      "description": "static monotonic validity counter incremented on register/unregister; exported from both rl variants"
+    }
+  ],
+  "related_symbols": [
+    {
+      "name": "r::ScratchPad::free",
+      "export": "?free@ScratchPad@r@@YAXPEAX@Z",
+      "description": "Frees the ScratchPad-backed vector returned by getGlobalIDList"
+    }
+  ],
+  "last_updated": "2026-12-30"
+}

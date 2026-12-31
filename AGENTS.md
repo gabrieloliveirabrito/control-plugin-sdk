@@ -66,8 +66,6 @@ All detailed guidelines, including the database structure, investigation rules, 
 
 ## Mandatory MCP Tool Compliance
 
-Ghidra MCP is the single source of truth for binary analysis.
-
 1. NEVER invent tool names, arguments, function names, addresses, signatures or results.
 2. Before using a Ghidra tool, inspect its actual registered name and input schema.
 3. Arguments MUST match the registered JSON schema exactly.

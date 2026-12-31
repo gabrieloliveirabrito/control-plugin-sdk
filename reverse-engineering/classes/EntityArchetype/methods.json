@@ -1,0 +1,9 @@
+{
+  "class": "EntityArchetype",
+  "program": "coregame_rmdwin10_f.dll",
+  "methods": [
+    {"name": "property registration (FUN_1802ab710)", "address": "1802ab710", "description": "registers m_strArchetypeName, m_entityContent, m_vecComponentContent"},
+    {"name": "ClassTypeInfoImplementation::vfunction1", "address": "180271ff0", "description": "returns content::EntityArchetype"}
+  ],
+  "last_updated": "2026-12-30"
+}

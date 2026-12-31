@@ -1,0 +1,24 @@
+{
+  "name": "GlobalIDMap",
+  "qualified_name": "r::GlobalIDMap",
+  "program": "rl_rmdwin10_f.dll",
+  "also_present_in": [
+    "rl_rmdwin7_f.dll"
+  ],
+  "project_path": "/rl_rmdwin10_f.dll",
+  "address": "1801ba8a0",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_search_functions / ghidra_get_pseudocode (getPointer, getGlobalIDList, unregisterID) and disassembly of exported accessors",
+  "summary": "Singleton map from packed 64-bit GlobalID to registered object pointer. A GlobalID packs class id in bits 0..13, object id in bits 14..61, and network owner in bits 62..63. The map owns a flat array of 16-byte entries {GlobalID, void*}. SDK wrapper: src/SDK/Game/Entity/GlobalIDMap.h/.cpp (resolves exports dynamically from rl_rmdwin10_f.dll or rl_rmdwin7_f.dll).",
+  "entity_names": "Map itself stores no names. EntityState::getArchetype (coregame 0x18000f340) reads archetype GlobalID at EntityState+0x80; GlobalIDMap::getPointer resolves it to content::EntityArchetype*; name is EntityArchetype+0x0 m_strArchetypeName (see EntityArchetype/EntityState docs). Runtime validated 2026-12-30 via F7: 35590 resolved names, 167 unique prefabs; 125188 GenericEntityState entries had no archetype GlobalID at +0x80 (resolve=0 name=0).",
+  "last_updated": "2026-12-30",
+  "runtime_evidence": {
+    "source": "Eternal Fire Fix.log (2026-12-30 21:50:36)",
+    "module": "rl_rmdwin10_f.dll",
+    "instance": "00000000010e5ee0",
+    "active_entries": 769862,
+    "max_entries_capacity": 4194304,
+    "validity_number": 769871,
+    "note": "Live capacity is 4194304 slots (64 MB entry array), so snapshot reader limit was raised from 1 MiB to 16 MiB slots."
+  }
+}

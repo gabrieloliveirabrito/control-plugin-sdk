@@ -25,7 +25,17 @@
       "name": "getTypeIDStatic",
       "address": "180127570",
       "description": "uint ()"
+    },
+    {
+      "name": "getArchetype",
+      "address": "18000f340",
+      "description": "r::GlobalIDPointer<content::EntityArchetype> getArchetype() const; reads archetype GlobalID from EntityState+0x80 (via FUN_180012600)"
+    },
+    {
+      "name": "setArchetype",
+      "address": "18000f320",
+      "description": "void setArchetype(r::GlobalIDPointer<content::EntityArchetype>); writes GlobalID to EntityState+0x80"
     }
   ],
-  "last_updated": "2026-12-29"
+  "last_updated": "2026-12-30"
 }

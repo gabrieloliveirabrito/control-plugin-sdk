@@ -1,0 +1,24 @@
+{
+  "class": "TargetPickerBalancedData",
+  "note": "Offsets verified from property reader FUN_180463af0; param_1 is float* base (offsets in bytes).",
+  "fields": [
+    {"offset": "+0x00", "type": "float", "name": "m_fTimeSinceLastHitCooldown", "description": "Time Since Last Hit Cooldown"},
+    {"offset": "+0x04", "type": "float", "name": "m_fHaveBeenTargetingForSetTime", "description": "Targeting Time Threshold"},
+    {"offset": "+0x08", "type": "float", "name": "m_fEnemyHealthThreshold", "description": "Enemy Health Threshold"},
+    {"offset": "+0x0c", "type": "int", "name": "m_iNumOfAIsTargetingEnemy", "description": "Number Of AI Targeting Enemy Threshold"},
+    {"offset": "+0x10", "type": "float", "name": "m_fEnemyDistanceThreshold", "description": "Enemy Distance Threshold"},
+    {"offset": "+0x14", "type": "float", "name": "m_fEnemyHealthMultiplier", "description": "Enemy Health Score Multiplier"},
+    {"offset": "+0x18", "type": "float", "name": "m_fEnemyDistanceMultiplier", "description": "Enemy Distance Score Multiplier"},
+    {"offset": "+0x1c", "type": "float", "name": "m_fNumOfAITargetingMultiplier", "description": "Number Of Enemies Targeting AI Score Multiplier"},
+    {"offset": "+0x20", "type": "float", "name": "m_fHasLOSToEnemyMultiplier", "description": "Has LOS To Enemy Score Multiplier"},
+    {"offset": "+0x24", "type": "float", "name": "m_fIsTargetedByEnemyMultiplier", "description": "Is Targeted By Enemy Score Multiplier"},
+    {"offset": "+0x28", "type": "float", "name": "m_fMaxTargetingTimeMultiplier", "description": "Max Time To Target Enemy Score Multiplier"},
+    {"offset": "+0x2c", "type": "float", "name": "m_fPlayerShootingAtEntityMultiplier", "description": "Player Shooting At Enemy"},
+    {"offset": "+0x30", "type": "float", "name": "m_fPlayerAimingAtEntityMultiplier", "description": "Player Aiming At Enemy"},
+    {"offset": "+0x34", "type": "float", "name": "m_fTimeSinceLastHitMultiplier", "description": "Time Since Last Hit Cooldown Multiplier"},
+    {"offset": "+0x38", "type": "float", "name": "m_fTargetSwitchingThresholdMultiplier", "description": "SwitchingThreshold Multiplier"},
+    {"offset": "+0x3c", "type": "float", "name": "m_fCombatUpdateTime", "description": "Combat Update Time"},
+    {"offset": "+0x40", "type": "float", "name": "m_fNonCombatUpdateTime", "description": "Non Combat Update Time"}
+  ],
+  "last_updated": "2026-12-30"
+}

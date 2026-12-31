@@ -1,0 +1,17 @@
+{
+  "class": "AimTargetComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "methods": [
+    {"name": "AimTargetComponentState", "address": "1800f6150", "description": "constructor"},
+    {"name": "getAimPoint", "address": "1800f68f0", "description": "Vector3 getAimPoint(const Matrix4x3&) const; bone aim point from BoneStorage at this+0x120 and transform at this+0x110; cached bone index at this+0x38"},
+    {"name": "searchForBestTargetBone", "address": "1800f6a10", "description": "picks target bone by angular alignment score; bone entry weight at +0x40"},
+    {"name": "initBoneWeights", "address": "1800f6e70", "description": "initializes bone weight table; registers C_head_JNT and C_body_JNT with weight 1.0"},
+    {"name": "clearAimPoint", "address": "1800f6a00", "description": "writes 0xffffffff to this+0x38 (invalidates cached bone)"},
+    {"name": "getTypeNameStatic", "address": "1800f63f0", "description": "returns coregame::AimTargetComponentState"},
+    {"name": "getTypeIDStatic", "address": "1800f6460", "description": "CRC32 of typename via r::makeStringCRC32"},
+    {"name": "processFlowPins", "address": "1800f60b0", "description": "registers flow pins m_in_tWorldTransform and m_in_pBoneStorage"},
+    {"name": "getTypeIDVirtual", "address": "1800f6080", "description": "virtual type id"},
+    {"name": "getTypeNameVirtual", "address": "1800f6070", "description": "virtual type name"}
+  ],
+  "last_updated": "2026-12-30"
+}

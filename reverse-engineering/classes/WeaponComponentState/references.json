@@ -1,0 +1,11 @@
+{
+  "class": "WeaponComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "last_updated": "2026-12-30",
+  "references": [
+    {"target": "AimTargetComponentState", "path": "reverse-engineering/classes/AimTargetComponentState/AimTargetComponentState.md", "description": "Target-side aim point component"},
+    {"target": "EntityState", "path": "reverse-engineering/classes/EntityState/EntityState.md", "description": "Entity archetype/type resolution"}
+  ],
+  "note": "See addresses/references.json for cross-entity references."
+}

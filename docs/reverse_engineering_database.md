@@ -118,8 +118,6 @@ Record the program, address, tool operation, observation, and reasoning whenever
 
 Never invent names, addresses, offsets, types, enum values, or behavior.
 
-**Ghidra is the source of truth.**
-
 ## Investigation Workflow
 
 1. Read `state.json` and locate the target in `index.json`.

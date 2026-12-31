@@ -1,0 +1,14 @@
+{
+  "class": "AimTargetComponentState",
+  "fields": [
+    {"offset": "+0x38", "type": "uint32", "description": "cached target bone index; 0xffffffff when cleared (clearAimPoint)"},
+    {"offset": "+0x110", "type": "Matrix4x3", "description": "transform used to place bone aim point (flow pin m_in_tWorldTransform)"},
+    {"offset": "+0x120", "type": "puppet::BoneStorage*", "description": "target bone storage pointer (flow pin m_in_pBoneStorage)"},
+    {"offset": "+0xb8", "type": "int64", "description": "bone weight entry count"},
+    {"offset": "+0xc0", "type": "r::String", "description": "bone weight config key used in initBoneWeights"},
+    {"offset": "+0x108", "type": "pointer", "description": "bone weight entry array, stride 0x48"},
+    {"offset": "+0xd8", "type": "int", "description": "bone name hash/id compared in searchForBestTargetBone"},
+    {"offset": "+0xc8", "type": "char*", "description": "bone name string compared in searchForBestTargetBone"}
+  ],
+  "last_updated": "2026-12-30"
+}

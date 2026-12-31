@@ -16,10 +16,10 @@ A classe `DynamicEntitySpawner` é um componente crítico do sistema de entidade
 ### 1. `getInstance(NetworkRole)` (0x18007ddd0)
 - **Função:** Singleton getter para instâncias de DynamicEntitySpawner
 - **Parâmetro:** `NetworkRole` enum - determina qual instância retornar
-- **Lógica:**
-  - `NetworkRole == 1` (CLIENT): Retorna `_sm_instances`
-  - `NetworkRole == 2` (SERVER): Retorna `sm_instances[0]`
-  - `NetworkRole == 3` (OWNER): Retorna `sm_instances[1]`
+- **Lógica (confirmada por disassembly em `0x18007ddd0`):**
+  - `NetworkRole == 1`: retorna `*(0x18087D060)` (slot `sm_instances + 0`)
+  - `NetworkRole == 2` ou `3`: retorna `*(0x18087D068)` (slot `sm_instances + 8`)
+  - Qualquer outro valor: retorna `*(0x18087D058)` (slot `sm_instances - 8`)
 
 **Evidência:**
 ```c
@@ -72,6 +72,27 @@ instantiate(this, entity);
 r::GameObjectState::setFlag(gameObject, false, 2); // CLIENT flag
 r::GameObjectState::setFlag(gameObject, true, 4);  // SERVER flag
 ```
+
+#### ABI de chamada e `r::GlobalIDPointer<content::EntityArchetype>` (CONFIRMED via Ghidra)
+
+Disassembly de `spawnAt` (`0x18007e5c0`), `spawnInternal` (`0x18007ec00`), `findOrCreateAllocator` (`0x18007f480`) e das funções `FUN_18003bc20` / `FUN_18003bca0` / `FUN_180012600`:
+
+- **Registradores na entrada de `spawnAt` (Microsoft x64 / `__thiscall`):**
+  - `RCX`: `DynamicEntitySpawner* this`
+  - `RDX`: ponteiro para o objeto `r::GlobalIDPointer<content::EntityArchetype>` passado por valor (o código lê `+0x00`, `+0x08`, `+0x10` e `+0x14` do objeto apontado por `RDX`)
+  - `R8`: ponteiro para `m::SIMDTransform` de 32 bytes; `MOVAPS` exige alinhamento de 16 bytes
+  - `R9`: ponteiro para `std::function<...>` de `0x40` bytes; o functor é lido em `[R9 + 0x38]`
+  - Retorno em `RAX`: `coregame::EntityState*` (ou nulo)
+- **Layout de `r::GlobalIDPointer<content::EntityArchetype>` (`0x18` bytes):**
+  - `+0x00`: `r::GlobalID` (uint64)
+  - `+0x08`: ponteiro cacheado para `content::EntityArchetype*`
+  - `+0x10`: `uint32` de validade cacheada (comparado com `GlobalIDMap::getValidityNumber`)
+  - `+0x14`: spinlock de 1 byte (`0` quando livre)
+- **Resolução lazy:** `FUN_18003bca0` verifica `+0x10` contra a validade atual do `GlobalIDMap`; se diferente, chama `GlobalIDMap::getPointer(+0x00)` e grava o resultado em `+0x08` e a nova validade em `+0x10`.
+- **Cópia por valor:** `FUN_18003bc20` chama `FUN_180012600` (copia `+0x00` e zera o destino) e depois, sob o spinlock de origem em `+0x14`, copia `+0x08` e `+0x10` para o destino. `spawnAt` ainda limpa `+0x08` do objeto de origem ao final (`XCHG [RDI+0x08], 0`).
+- **Callback vazio:** `spawnAt` e `spawnInternal` checam `[R9 + 0x38]` (ou `[param_4 + 0x38]`) antes de copiar/invocar/destruir o functor. Um buffer de `0x40` bytes todo zero é, portanto, um `std::function` vazio seguro para chamadas sem callback (ainda depende de alinhamento e ABI corretos).
+
+**Evidência:** `ghidra_get_disassembly(0x18007e5c0)`, `ghidra_get_pseudocode(0x18007ec00)`, `ghidra_get_pseudocode(0x18007f480)`, `ghidra_get_pseudocode(0x18003bc20)`, `ghidra_get_pseudocode(0x18003bca0)`, `ghidra_get_pseudocode(0x180012600)`.
 
 ---
 

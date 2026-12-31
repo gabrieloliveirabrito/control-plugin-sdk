@@ -1,0 +1,11 @@
+{
+  "class": "AimTargetComponentState",
+  "program": "coregame_rmdwin10_f.dll",
+  "project_path": "/CoreGameDX10",
+  "last_updated": "2026-12-30",
+  "references": [
+    {"target": "WeaponComponentState", "path": "reverse-engineering/classes/WeaponComponentState/WeaponComponentState.md", "description": "Weapon flow pin m_in_vAimTarget (Vector3)"},
+    {"target": "TargetPickerBalancedData", "path": "reverse-engineering/classes/TargetPickerBalancedData/TargetPickerBalancedData.md", "description": "AI target scoring has Player Aiming At Enemy multiplier"}
+  ],
+  "note": "See addresses/references.json for cross-entity references."
+}

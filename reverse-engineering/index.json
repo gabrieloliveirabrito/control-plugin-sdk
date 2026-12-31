@@ -293,6 +293,132 @@
       "path": "investigations/NativeTextRendering.json",
       "implementation": "src/SDK/Graphics/NativeTextOverlay.h/.cpp (dual variant win10/DX12 + win7/DX11; DX12 validated, DX11 pending)",
       "last_updated": "2026-12-30"
+    },
+    {
+      "type": "class",
+      "name": "GlobalIDMap",
+      "qualified_name": "r::GlobalIDMap",
+      "category": "/r",
+      "address": "1801ba8a0",
+      "status": "DOCUMENTED",
+      "method_count": 10,
+      "field_count": 9,
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "encoding",
+        "sdk_wrapper"
+      ],
+      "pending_sections": [
+        "runtime_entity_id_mapping"
+      ],
+      "program": "rl_rmdwin10_f.dll",
+      "also_present_in": [
+        "rl_rmdwin7_f.dll"
+      ],
+      "project_path": "/rl_rmdwin10_f.dll",
+      "last_updated": "2026-12-30"
+    },
+    {
+      "type": "class",
+      "name": "AimTargetComponentState",
+      "qualified_name": "coregame::AimTargetComponentState",
+      "category": "/coregame",
+      "address": "1800f6150",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [
+        "runtime_aim_target_validation"
+      ],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-30"
+    },
+    {
+      "type": "class",
+      "name": "WeaponComponentState",
+      "qualified_name": "coregame::WeaponComponentState",
+      "category": "/coregame",
+      "address": "180188cc0",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [
+        "runtime_aim_target_validation"
+      ],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-30"
+    },
+    {
+      "type": "class",
+      "name": "TargetPickerBalancedData",
+      "qualified_name": "content::TargetPickerBalancedData",
+      "category": "/content",
+      "address": "180463af0",
+      "status": "DOCUMENTED",
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "evidence"
+      ],
+      "pending_sections": [
+        "find_player_aim_state_consumer"
+      ],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-30"
+    },
+    {
+      "type": "class",
+      "name": "EntityArchetype",
+      "qualified_name": "content::EntityArchetype",
+      "category": "/content",
+      "address": "1802ab710",
+      "status": "VALIDATED",
+      "completed_sections": [
+        "class_info",
+        "evidence",
+        "fields",
+        "methods",
+        "r_string_layout",
+        "runtime_archetype_gid_validation",
+        "runtime_prefab_names",
+        "sdk_helper",
+        "static_content_catalog"
+      ],
+      "pending_sections": [],
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "last_updated": "2026-12-30"
+    },
+    {
+      "type": "investigation",
+      "name": "2026-12-30-aim-detection-and-entity-names",
+      "program": "coregame_rmdwin10_f.dll",
+      "project_path": "/CoreGameDX10",
+      "status": "DOCUMENTED",
+      "path": "investigations/2026-12-30-aim-detection-and-entity-names.md",
+      "last_updated": "2026-12-30"
+    },
+    {
+      "type": "investigation",
+      "name": "2026-12-30-enemy-archetype-catalog",
+      "program": "ep100-000-generic.rmdp",
+      "status": "DOCUMENTED",
+      "path": "investigations/2026-12-30-enemy-archetype-catalog.md",
+      "last_updated": "2026-12-30"
     }
   ],
   "investigation_state": {
