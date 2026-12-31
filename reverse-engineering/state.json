@@ -286,6 +286,28 @@
         "pending_sections": [
           "runtime_validation_native_text_overlay"
         ]
+      },
+      {
+        "name": "GlobalIDMap",
+        "type": "class",
+        "program": "rl_rmdwin10_f.dll",
+        "also_present_in": [
+          "rl_rmdwin7_f.dll"
+        ],
+        "project_path": "/rl_rmdwin10_f.dll",
+        "category": "/r",
+        "entry_point": "1801ba8a0",
+        "status": "DOCUMENTED",
+        "completed_sections": [
+          "class_info",
+          "methods",
+          "fields",
+          "encoding",
+          "sdk_wrapper"
+        ],
+        "pending_sections": [
+          "runtime_entity_id_mapping"
+        ]
       }
     ]
   },
@@ -302,15 +324,18 @@
       "SDK implementation: ControlSDK global lifecycle + per-module HOOK_REGISTER + TextOverlay (DX12 D3D12 backend validated, DX11 D2D backend pending runtime validation)",
       "NativeTextRendering investigation",
       "SDK implementation: NativeTextOverlay dual-variant (ShapeEngine::render hook; DX12 validated, DX11 pending runtime validation)",
-      "SDK implementation: PlayerAvatar and NativeTextOverlay variant-aware runtime selection (rmdwin10/rmdwin7)"
+      "SDK implementation: PlayerAvatar and NativeTextOverlay variant-aware runtime selection (rmdwin10/rmdwin7)",
+      "SDK implementation: GlobalIDMap read-only wrapper (src/SDK/Game/Entity/GlobalIDMap.h/.cpp) + RE database entity classes/GlobalIDMap",
+      "Runtime GlobalIDMap export resolution + capacity discovery (rl_rmdwin10_f.dll, 769862 active / 4194304 capacity)"
     ],
     "pending_sections": [
       "runtime validation of session/avatar globals in DX11",
       "runtime validation of NativeTextOverlay and TextOverlay DX11/D2D path",
-      "prefab flow wiring verification"
+      "prefab flow wiring verification",
+      "runtime entity ID mapping via GlobalIDMap dump (F9)"
     ]
   },
-  "next_action": "Validar em runtime no jogo em DX11 (gamescope/Wine): logs de PlayerAvatar hooks installed using coregame_rmdwin7_f.dll, Native text overlay hook installed using renderer_rmdwin7_f.dll e Text overlay using Direct3D 11 backend; confirmar overlays visiveis e teleport. Depois iniciar RE do fluxo de tiro/hit para Eternal Fire.",
+  "next_action": "Validar em runtime o dump GlobalIDMap (F9) em Control com a DLL compilada; correlacionar class ids/objetos a nomes (HissAgent/HissGuard/Ahti) investigando content::EntityArchetype.",
   "documentation_files": [
     {
       "path": "NetworkRole.md",

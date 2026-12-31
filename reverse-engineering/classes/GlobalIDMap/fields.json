@@ -1,0 +1,61 @@
+{
+  "class": "GlobalIDMap",
+  "fields": [
+    {
+      "offset": "0x28",
+      "size": "8",
+      "type": "r::GlobalID",
+      "description": "Invalid GlobalID sentinel (skipped by getGlobalIDList)"
+    },
+    {
+      "offset": "0x30",
+      "size": "8",
+      "type": "uint64",
+      "description": "Removed/unused entry count; getNumEntries = [0x38] - [0x30]"
+    },
+    {
+      "offset": "0x38",
+      "size": "8",
+      "type": "uint64",
+      "description": "Allocated/occupied entry count"
+    },
+    {
+      "offset": "0x40",
+      "size": "8",
+      "type": "uint64",
+      "description": "Entry array capacity (getMaxEntries returns low dword); also used as end index"
+    },
+    {
+      "offset": "0x48",
+      "size": "8",
+      "type": "r::GlobalID",
+      "description": "Empty GlobalID sentinel (skipped by getGlobalIDList)"
+    },
+    {
+      "offset": "0x58",
+      "size": "8",
+      "type": "Entry*",
+      "description": "Pointer to flat entry array; each entry is 16 bytes: {uint64 globalId, void* pointer}"
+    },
+    {
+      "offset": "0x4060",
+      "size": "4",
+      "type": "int",
+      "description": "Recursive lock / reader count used by map operations"
+    },
+    {
+      "offset": "0x4064",
+      "size": "4",
+      "type": "int",
+      "description": "Lock flag used by map operations"
+    },
+    {
+      "offset": "0x4068",
+      "size": "8",
+      "type": "DWORD",
+      "description": "Owning thread id for recursive lock"
+    }
+  ],
+  "evidence": "CONFIRMED via getPointer (0x1801baff0), getGlobalIDList (0x1801bb0e0), unregisterID (0x1801baeb0) decompilation; entries base +0x58 and stride 0x10; end pointer = [0x40]*0x10 + [0x58]; sentinels at +0x28/+0x48; lock fields at +0x4060/+0x4064/+0x4068.",
+  "last_updated": "2026-12-30"
+}

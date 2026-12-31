@@ -293,6 +293,32 @@
       "path": "investigations/NativeTextRendering.json",
       "implementation": "src/SDK/Graphics/NativeTextOverlay.h/.cpp (dual variant win10/DX12 + win7/DX11; DX12 validated, DX11 pending)",
       "last_updated": "2026-12-30"
+    },
+    {
+      "type": "class",
+      "name": "GlobalIDMap",
+      "qualified_name": "r::GlobalIDMap",
+      "category": "/r",
+      "address": "1801ba8a0",
+      "status": "DOCUMENTED",
+      "method_count": 10,
+      "field_count": 9,
+      "completed_sections": [
+        "class_info",
+        "methods",
+        "fields",
+        "encoding",
+        "sdk_wrapper"
+      ],
+      "pending_sections": [
+        "runtime_entity_id_mapping"
+      ],
+      "program": "rl_rmdwin10_f.dll",
+      "also_present_in": [
+        "rl_rmdwin7_f.dll"
+      ],
+      "project_path": "/rl_rmdwin10_f.dll",
+      "last_updated": "2026-12-30"
     }
   ],
   "investigation_state": {

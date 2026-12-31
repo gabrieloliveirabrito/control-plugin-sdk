@@ -81,7 +81,7 @@ bool ControlSDK::RegisterHookModule(
     ModuleInstallFn install,
     ModuleRemoveFn remove)
 {
-    if (name == nullptr || name[0] == '\\0' ||
+    if (name == nullptr || name[0] == '\0' ||
         install == nullptr || remove == nullptr)
     {
         return false;
