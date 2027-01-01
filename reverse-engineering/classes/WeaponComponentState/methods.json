@@ -3,7 +3,13 @@
   "program": "coregame_rmdwin10_f.dll",
   "methods": [
     {"name": "processFlowPins", "address": "180188cc0", "description": "registers weapon flow pins incl. m_in_bShootInput, m_in_bAimDownInput, m_in_vAimTarget, m_in_vNozzlePosition, m_out_vFiredShotTarget, m_out_vNozzlePosition, m_in_funcReload, m_out_funcOnShotFired, m_out_funcOnMuzzleFlash"},
-    {"name": "getFlowNode", "address": "180188c90", "description": "returns r::FlowNode* at this+0x178"}
+    {"name": "getFlowNode", "address": "180188c90", "description": "returns r::FlowNode* at this+0x178"},
+    {"name": "getAmmoInClip", "address": "180188c50", "description": "returns *(int*)(this+0x110)"},
+    {"name": "getAmmoCapacity", "address": "180189680", "description": "returns *(int*)(*(long long*)(this+0x38)+0x10)"},
+    {"name": "fireShot", "address": "1801ef8f0", "description": "shooting execution"},
+    {"name": "updateShooting", "address": "1801f02c0", "description": "shooting update"},
+    {"name": "canShoot", "address": "1801ef8c0", "description": "shoot availability check"},
+    {"name": "hasAmmo", "address": "1801efc40", "description": "ammo availability check"}
   ],
-  "last_updated": "2026-12-30"
+  "last_updated": "2026-12-31"
 }

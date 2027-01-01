@@ -27,6 +27,23 @@ Component state da arma. `processFlowPins` registra os pinos de flow graph usado
 |---|---|---|
 | `processFlowPins` | `0x180188cc0` | registra metadados dos pinos de flow da arma |
 | `getFlowNode` | `0x180188c90` | retorna `&this->offset_0x178` como `r::FlowNode*` |
+| `getAmmoInClip` | `0x180188c50` | retorna `*(int*)(this+0x110)` |
+| `getAmmoCapacity` | `0x180189680` | retorna `*(int*)(*(long long*)(this+0x38)+0x10)` |
+| `fireShot` | `0x1801ef8f0` | executa o disparo |
+| `updateShooting` | `0x1801f02c0` | atualização de tiro |
+| `canShoot` | `0x1801ef8c0` | verifica se pode disparar |
+| `hasAmmo` | `0x1801efc40` | verifica se há munição |
+
+### Munição (CONFIRMED via Ghidra em 2026-12-31)
+
+- `getAmmoInClip` (`0x180188c50`) lê o inteiro em `this+0x110`.
+- `getAmmoCapacity` (`0x180189680`) lê `*(int*)(*(long long*)(this+0x38)+0x10)`
+  (capacidade obtida indiretamente via ponteiro em `this+0x38`).
+- Wrapper read-only no SDK: `PlayerWeapon` (`src/SDK/Game/Player/PlayerWeapon.h`),
+  que resolve o estado da arma do avatar (fallback pelo item equipado do
+  inventário) e expõe munição e `m_in_vAimTarget` (este último ainda pendente
+  de validação em runtime). Veja a investigação
+  `reverse-engineering/investigations/2026-12-31-aim-target-and-npc-manager.md`.
 
 ## Interpretação
 
@@ -34,5 +51,7 @@ Component state da arma. `processFlowPins` registra os pinos de flow graph usado
 - O nome do pino é `AimTarget`, não "player aiming at entity"; o booleano de crosshair vermelho não foi localizado em strings de código.
 
 ## Pendências
-- Identificar em runtime qual entidade/componente `WeaponComponentState` pertence ao jogador e como ler `m_in_vAimTarget`.
-- Correlacionar `m_in_vAimTarget` com o GlobalID da entidade sob a mira.
+- Validar em runtime que `PlayerWeapon` resolve o `WeaponComponentState` do
+  jogador e que `GetAmmo`/`HasAmmo` refletem os valores em jogo.
+- Confirmar em runtime a leitura de `m_in_vAimTarget` em `+0x60` (ponteiro para
+  o `Vector3` do pino) e correlacioná-lo com o GlobalID da entidade sob a mira.
