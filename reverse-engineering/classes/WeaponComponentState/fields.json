@@ -1,10 +1,12 @@
 {
   "class": "WeaponComponentState",
   "fields": [
+    {"offset": "+0x38", "type": "pointer", "description": "indirection used by getAmmoCapacity; capacity read at +0x10 of pointee"},
+    {"offset": "+0x110", "type": "int", "description": "ammo in clip read by getAmmoInClip"},
     {"offset": "+0x178", "type": "r::FlowNode", "description": "flow node embedded in component, returned by getFlowNode"},
     {"offset": "+0x50/+0x58", "type": "flow pin", "description": "m_in_bAimDownInput metadata offsets from processFlowPins"},
     {"offset": "+0x60/+0x68", "type": "flow pin", "description": "m_in_vAimTarget metadata offsets from processFlowPins"},
     {"offset": "+0xf0/+0x100", "type": "flow pin", "description": "m_out_vFiredShotTarget metadata offsets from processFlowPins"}
   ],
-  "last_updated": "2026-12-30"
+  "last_updated": "2026-12-31"
 }

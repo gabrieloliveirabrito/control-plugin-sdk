@@ -43,3 +43,11 @@ Component state preso a entidades alvo (template `EntityComponentStateT<content:
 ## Referências
 - `coregame::WeaponComponentState` (pinos de mira/tiro do jogador/arma)
 - `content::TargetPickerBalancedData` (multiplicador "Player Aiming At Enemy")
+- `bonsai::NPCManager` (`NPCData+0x70` playerAimingAtAI / `+0x71` playerShootingAtAI)
+
+## Nota de verificação (2026-12-31)
+
+Uma leitura posterior do decompilado de `getAimPoint` sugeriu offsets
+`+0x118`/`+0x128`/`+0x40` (em vez de `+0x110`/`+0x120`/`+0x38`) para
+transform/BoneStorage/índice de osso. Os offsets da tabela acima devem ser
+reconfirmados no Ghidra antes de qualquer uso em runtime.

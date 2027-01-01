@@ -1,0 +1,12 @@
+{
+  "class": "NPCManager",
+  "program": "bonsai_rmdwin10_f.dll",
+  "project_path": "/bonsai_rmdwin10_f.dll",
+  "last_updated": "2026-12-31",
+  "references": [
+    {"target": "BonsaiManager", "path": "reverse-engineering/investigations/2026-12-31-aim-target-and-npc-manager.md", "description": "sm_pInstance at RVA 0x6403b0; BonsaiManager+0x48 -> NPCManager*"},
+    {"target": "TargetPickerBalancedData", "path": "reverse-engineering/classes/TargetPickerBalancedData/TargetPickerBalancedData.md", "description": "Player Aiming/Shooting At Enemy multipliers"},
+    {"target": "2026-12-31-aim-target-and-npc-manager", "path": "reverse-engineering/investigations/2026-12-31-aim-target-and-npc-manager.md", "description": "Investigation notes and runtime validation plan"}
+  ],
+  "note": "See addresses/references.json for cross-entity references."
+}

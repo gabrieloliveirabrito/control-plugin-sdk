@@ -3,28 +3,36 @@
 ## ⚠️ CRITICAL RULES (Don't Break)
 
 ### 1. Platform Target
-**ALWAYS:** Project targets **Windows x64 exclusively** at runtime. All binaries (.dll/.exe) are Windows format, even when compiled on Linux with MinGW-w64.
+**ALWAYS:** Project targets **Windows x64 exclusively** at runtime. All binaries
+(.dll/.exe) are Windows format, even when compiled on Linux with MinGW-w64.
 
-- MinGW-w64 on Linux generates Windows-compatible DLLs
+- MinGW-w64 on Linux generates Windows-compatible binaries
 - Control Ultimate Edition runs natively on Windows (or via Wine on Linux)
 - Never write code branches that execute differently based on compilation platform
 - Use `#ifdef` only for build-time config, NOT runtime logic
 
 ### 2. Hooking Library
-**ONLY:** Use **MinHook** through SDK wrappers (`SDK::Hooks::Install/Remove`). MinHook is the only allowed hooking library - no alternatives.
+**ONLY:** Use **MinHook**, wrapped by the SDK's `Hook` class and lifecycle-managed
+through `ControlSDK`. MinHook is the only allowed hooking library - no alternatives.
+
+- Individual detours: `Hook::CreateAndEnable` / `Enable` / `Disable` / `Remove`
+- Hook modules: classes with `static bool InstallHooks()` and
+  `static void RemoveHooks()`, registered with `HOOK_REGISTER(ClassName)` in a
+  linked `.cpp` file
+- `ControlSDK::Initialize()` / `Shutdown()` own `Hook::Initialize()` /
+  `Hook::Uninitialize()`; do not call those from a module
 
 ### 3. Namespace Usage
 **ALWAYS:** Never prefix components with `ControlPluginSDK::` namespace.
 
 ## 📚 Documentation Links (Refer Here)
 
-For detailed info, consult these files:
-
 | Topic | Document Location |
 |-------|-------------------|
+| Current project state & build | [`README.md`](README.md) |
 | Target Game Specs | [`docs/game_info.md`](docs/game_info.md) |
 | Architecture & Modules | [`docs/architecture.md`](docs/architecture.md) |
-| Code Patterns (`Dump`, `IsReadable`) | [`docs/code_patterns.md`](docs/code_patterns.md) |
+| Code Patterns | [`docs/code_patterns.md`](docs/code_patterns.md) |
 | Build Config (MinGW/CMake) | [`docs/build_configuration.md`](docs/build_configuration.md) |
 | SPECS/ Templates | [`docs/roadmap_and_specs.md`](docs/roadmap_and_specs.md) |
 | Reverse Engineering DB | [`docs/reverse_engineering_database.md`](docs/reverse_engineering_database.md) |
@@ -32,42 +40,70 @@ For detailed info, consult these files:
 | Build & Debugging | [`docs/build_and_debugging.md`](docs/build_and_debugging.md) |
 | Platform Rules | [`docs/important_notes.md`](docs/important_notes.md) |
 
+Some `docs/` examples predate the static-library refactor and show a DLL,
+`include/plugin.h`, or `SDK::Hooks`. Treat headers under `src/SDK/` and
+`README.md` as the source of truth for the current API and layout.
+
 ## 🛠️ Agent Tasks
 
 ### Building Project
+
+The SDK is a **static library** (`libControlPluginSDK.a`) targeting Windows x64.
+Actual sources live under `src/SDK/...`; there is no `include/` tree.
+
 ```bash
 # MinGW-w64 prerequisites
-sudo apt install mingw-w64 cmake git build-essential
+sudo apt install mingw-w64 cmake ninja-build git build-essential
 
 # Clone submodules (MinHook)
 git submodule update --init --recursive
 
-# Build Windows DLLs
-cd build && make
-# OR directly:
-cmake .. -DCMAKE_CXX_COMPILER=g++
-cmake --build .
+# Direct MinGW build (default target: libControlPluginSDK.a)
+make
+
+# CMake + Ninja cross-build into build-cmake/
+make cmake
 ```
 
+Clean with `make clean` (removes `build/`, `build-cmake/`, and the archive).
+
 ### Writing Code
-- Use `Dump(name, address, size)` for memory dumps
-- Use `IsReadable(address, size)` before memory access  
-- Log via `Logger::Info/Warn/Error/Critical` to stderr
-- Validate all parameters, never let unhandled exceptions escape
+
+- Actual module paths are under `src/SDK/`:
+  `Core/` (`ControlSDK`, `PluginRuntime`, `Logger`), `Dumper/` (`MemoryDumper`),
+  `Game/Entity/` (`GlobalIDMap`, `EntityArchetype`, `EnemyArchetypeID`),
+  `Game/Player/` (`PlayerAvatar`), `Graphics/` (`TextOverlay`,
+  `NativeTextOverlay`), `Helper/` (`ModuleHelper`), `Hook/` (`Hook`),
+  `Input/` (`Keyboard`, `Mouse`, `KeyCombo`).
+- Use `MemoryDumper::Dump(name, address, size)` for dumps and
+  `MemoryDumper::IsReadable(address, size)` before memory access.
+- Logging: `PluginRuntime` calls `Logger::Init`; create a module-local
+  `Logger logger("Name")` and call `logger.Info/Warn/Error/Critical/Debug`.
+- `PLUGIN_REGISTER("Name", InitializeFn, UpdateFn, ShutdownFn)` emits `DllMain`
+  and starts `PluginRuntime`; callbacks run on the runtime worker thread.
+- Validate all parameters; never let unhandled exceptions escape plugin callbacks.
 
 ### Feature Development
-1. Create file in `SPECS/` with numeric prefix (e.g., `001-feature.md`)
-2. Follow template from [`docs/roadmap_and_specs.md`](docs/roadmap_and_specs.md)
-3. MinHook is already in `external/minhook/`
+
+1. Create a file in `SPECS/` with a numeric prefix (e.g., `004-feature.md`).
+2. Follow the template from [`docs/roadmap_and_specs.md`](docs/roadmap_and_specs.md).
+3. MinHook is already in `external/minhook/` and is compiled into the archive.
+4. Update the reverse-engineering database for every validated game-layout or
+   address finding.
 
 ### Reverse Engineering
-All detailed guidelines, including the database structure, investigation rules, and procedures, must be followed according to `docs/reverse_engineering_database.md`. Always consult this file for the source of truth regarding Ghidra database interaction.
 
+Follow `docs/reverse_engineering_database.md` as the source of truth for the
+database structure, investigation rules, evidence classification, and
+persistence. Persist validated findings per entity under
+`reverse-engineering/` (classes, structs, enums, globals, functions,
+investigations) and keep `index.json` / `state.json` updated; validate JSON after
+writing.
 
 ## Mandatory MCP Tool Compliance
 
 1. NEVER invent tool names, arguments, function names, addresses, signatures or results.
-2. Before using a Ghidra tool, inspect its actual registered name and input schema.
+2. Before using a Ghidra MCP tool, inspect its actual registered name and input schema.
 3. Arguments MUST match the registered JSON schema exactly.
 4. Never replace a required parameter with a guessed alternative.
 5. If a tool call fails validation, inspect the error and correct the call using the reported schema.
@@ -80,20 +116,18 @@ All detailed guidelines, including the database structure, investigation rules, 
 
 ### 1. Ghidra MCP: Strict API Compliance
 
-Every Ghidra MCP method or function MUST be consulted and used exclusively according to:
+There is **no static `docs/ghidra_mcp_methods.md` / `.json` snapshot** in this
+repository. The authoritative reference for a Ghidra MCP call is the **live
+tool schema exposed by the connected Ghidra MCP server**.
 
-- `docs/ghidra_mcp_methods.md`
-- `docs/ghidra_mcp_methods.json`
-
-These documents are the authoritative reference for Ghidra MCP operations.
-
-Strictly forbidden:
-- Inventing Ghidra MCP method names.
-- Assuming undocumented parameters or return structures.
-- Calling methods based on memory or examples from other MCP implementations.
-- Treating unavailable methods as implemented capabilities.
-
-If a required operation is not documented, inspect the available MCP tool definitions and report the limitation. Never fabricate a Ghidra MCP call.
+Required procedure:
+- Discover the available tools through the MCP server's `tools/list`.
+- Inspect the exact input schema of the tool you intend to call before calling it.
+- Use only registered tool names and valid arguments; prefer the documented
+  `program_name` (project path) to select a specific open program.
+- If a tool is not exposed or fails validation, report the limitation instead of
+  guessing another name or schema.
+- Never fabricate a Ghidra result or call based on memory/other implementations.
 
 ### 2. REA and Other MCP Servers
 
@@ -114,9 +148,11 @@ For every MCP server:
 4. Follow the documentation and constraints specific to that tool.
 5. Do not assume that one MCP server uses the same API as another.
 
-The Ghidra MCP documentation restriction applies ONLY to Ghidra MCP calls. It MUST NOT prevent the use of REA or other MCP tools.
+The Ghidra MCP documentation restriction applies ONLY to Ghidra MCP calls. It
+MUST NOT prevent the use of REA or other MCP tools.
 
-When multiple tools can perform an operation, select the most appropriate one and avoid unnecessary duplicate analysis.
+When multiple tools can perform an operation, select the most appropriate one and
+avoid unnecessary duplicate analysis.
 
 ### 3. Terminal, Bash and Filesystem Tools
 
@@ -131,7 +167,9 @@ The agent is explicitly allowed to use terminal and filesystem tools, including:
 
 Use these tools whenever they are appropriate for the task.
 
-Filesystem operations are the required mechanism for maintaining the reverse-engineering database. Ghidra comments, MCP responses and console output are NOT substitutes for persistent database files.
+Filesystem operations are the required mechanism for maintaining the
+reverse-engineering database. Ghidra comments, MCP responses and console output
+are NOT substitutes for persistent database files.
 
 The agent MUST:
 - Read existing files before modifying them.
@@ -166,7 +204,8 @@ Classify findings as:
 - `HYPOTHESIS`: Plausible interpretation that requires further investigation.
 - `UNKNOWN`: Not established by available evidence.
 
-Never promote a hypothesis to a confirmed fact simply because a tool returned a plausible name or description.
+Never promote a hypothesis to a confirmed fact simply because a tool returned a
+plausible name or description.
 
 ### 6. Incremental Persistence Is Mandatory
 
@@ -180,13 +219,16 @@ Whenever a useful discovery is validated:
 4. Validate the saved content.
 5. Continue the investigation.
 
-Do NOT accumulate discoveries in the conversation context with the intention of saving everything later.
+Do NOT accumulate discoveries in the conversation context with the intention of
+saving everything later.
 
-Do NOT finish an investigation while leaving validated findings only in console output or conversation history.
+Do NOT finish an investigation while leaving validated findings only in console
+output or conversation history.
 
 ### 7. Tool Selection Priority
 
-Choose tools according to their capabilities, not according to an arbitrary restriction to a single provider.
+Choose tools according to their capabilities, not according to an arbitrary
+restriction to a single provider.
 
 Examples:
 
@@ -198,25 +240,36 @@ Examples:
 
 Tools may be combined when doing so provides stronger evidence.
 
-Never assume that one tool replaces another. Cross-validate important findings whenever possible.
-
+Never assume that one tool replaces another. Cross-validate important findings
+whenever possible.
 
 ## 📝 Quick Reference Commands
 
 | Task | Command |
 |------|---------|
-| Clean build | `rm -rf build/* && make clean && make` |
-| Debug symbols | `cmake .. -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-g3"` |
-| Force rebuild | `make clean && make src/SDK/Core/Logger.cpp.o` |
+| Build static library (MinGW) | `make` |
+| CMake + Ninja cross-build | `make cmake` |
+| Clean build | `make clean && make` |
+| Debug CMake build | `cmake -B build-cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/mingw-toolchain.cmake" -DCMAKE_BUILD_TYPE=Debug && cmake --build build-cmake` |
+| Force rebuild one object | `rm -f build/SDK/Core/Logger.cpp.o && make` |
 
-*This file contains critical rules and documentation references for agents. For complete details, see the corresponding docs in `docs/`.*
+*This file contains critical rules and documentation references for agents. For
+complete details, see the corresponding docs in `docs/` and the current project
+state in `README.md`.*
 
 ### 🚀 Development and Workflow Protocols (Mandatory)
-*   **Namespace Path Correction:** If a namespace is defined using `::` (e.g., `System::Core`), it MUST be mapped to a subdirectory structure (e.g., `System/Core/`) because Windows paths do not support the `:` character. Any existing directory path violating this must be updated.
-*   **PR Workflow (Mandatory):** All PRs must adhere to strict branch naming conventions:
-    *   Features: `feat/nome`
-    *   Fixes: `fix/nome`
-    *   Tasks/Maintenance: `chore/nome`
-    *   Documentation: `docs/nome`
-    *   The **Target Branch** for *all* PRs is **always** `development`, and never `main`.
-*   **Deployment Cycle:** When explicitly requested to "make a PR," the agent must execute the full sequence: 1) Create detailed commits for all edits; 2) Create the Pull Request (PR); 3) Push the PR branch.
+
+- **Namespace Path Correction:** If a namespace is defined using `::` (e.g.,
+  `System::Core`), it MUST be mapped to a subdirectory structure (e.g.,
+  `System/Core/`) because Windows paths do not support the `:` character. Any
+  existing directory path violating this must be updated.
+- **PR Workflow (Mandatory):** All PRs must adhere to strict branch naming
+  conventions:
+  - Features: `feat/nome`
+  - Fixes: `fix/nome`
+  - Tasks/Maintenance: `chore/nome`
+  - Documentation: `docs/nome`
+  - The **Target Branch** for *all* PRs is **always** `development`, and never `main`.
+- **Deployment Cycle:** When explicitly requested to "make a PR," the agent must
+  execute the full sequence: 1) Create detailed commits for all edits; 2) Create
+  the Pull Request (PR); 3) Push the PR branch.

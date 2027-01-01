@@ -5,7 +5,7 @@
   "project_path": "/CoreGameDX10",
   "address": "180188cc0",
   "status": "DOCUMENTED",
-  "evidence": "CONFIRMED via ghidra_get_pseudocode_batch for processFlowPins 0x180188cc0 and getFlowNode 0x180188c90; pin names verified via ghidra_search_strings",
-  "summary": "Weapon component state. Registers flow pins for shoot/aim input and aim/fired-shot target vectors; getFlowNode returns this+0x178.",
-  "last_updated": "2026-12-30"
+  "evidence": "CONFIRMED via ghidra_get_pseudocode_batch for processFlowPins 0x180188cc0, getFlowNode 0x180188c90, getAmmoInClip 0x180188c50 and getAmmoCapacity 0x180189680; pin names verified via ghidra_search_strings",
+  "summary": "Weapon component state. Registers flow pins for shoot/aim input and aim/fired-shot target vectors; getFlowNode returns this+0x178; getAmmoInClip reads this+0x110 and getAmmoCapacity dereferences this+0x38 -> +0x10.",
+  "last_updated": "2026-12-31"
 }

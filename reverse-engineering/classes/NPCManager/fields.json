@@ -1,0 +1,21 @@
+{
+  "class": "NPCManager",
+  "note": "NPCManager base offsets from init/update/getDataForGivenNPC; NPCData stride 0x90.",
+  "fields": [
+    {"offset": "NPCManager+0xb8", "type": "SRWLock", "description": "lock used by init/update"},
+    {"offset": "NPCManager+0xc0", "type": "map", "description": "NPC container indexed by r::GlobalID"},
+    {"offset": "NPCManager+0xe0", "type": "NPCData*", "description": "snapshot std::vector data pointer"},
+    {"offset": "NPCManager+0xe8", "type": "uint32", "description": "snapshot count"},
+    {"offset": "NPCManager+0xec", "type": "uint32", "description": "snapshot capacity"},
+    {"offset": "NPCManager+0x108", "type": "pointer", "description": "map sentinel node"},
+    {"offset": "NPCManager+0x128", "type": "float", "description": "initialized to 1.0f in init"},
+    {"offset": "NPCData+0x00", "type": "r::GlobalID", "description": "NPC GlobalID"},
+    {"offset": "NPCData+0x30", "type": "SIMDVector", "description": "aimPosition written by updateAimPosition"},
+    {"offset": "NPCData+0x64", "type": "bool", "description": "isAiming written by updateIsAiming"},
+    {"offset": "NPCData+0x70", "type": "bool", "description": "playerAimingAtAI written by updatePlayerAimingAtAI"},
+    {"offset": "NPCData+0x71", "type": "bool", "description": "playerShootingAtAI written by updatePlayerShootingAtAI"},
+    {"offset": "NPCData+0x80", "type": "vector", "description": "combat vector region read in update"},
+    {"offset": "NPCData+0x88", "type": "vector", "description": "combat vector region read in update"}
+  ],
+  "last_updated": "2026-12-31"
+}

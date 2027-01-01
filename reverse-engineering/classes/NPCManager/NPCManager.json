@@ -1,0 +1,11 @@
+{
+  "name": "NPCManager",
+  "qualified_name": "bonsai::NPCManager",
+  "program": "bonsai_rmdwin10_f.dll",
+  "project_path": "/bonsai_rmdwin10_f.dll",
+  "address": "1800120e0",
+  "status": "DOCUMENTED",
+  "evidence": "CONFIRMED via ghidra_get_pseudocode_batch and get_hexdump for NPCManager update/init/getDataForGivenNPC and BonsaiManager constructor",
+  "summary": "Per-NPC state manager in bonsai. Holds NPCData entries with GlobalID, aimPosition, isAiming, playerAimingAtAI (NPCData+0x70) and playerShootingAtAI (NPCData+0x71), updated by explicit NPCManager methods.",
+  "last_updated": "2026-12-31"
+}

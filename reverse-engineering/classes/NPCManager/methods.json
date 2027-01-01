@@ -1,0 +1,17 @@
+{
+  "class": "NPCManager",
+  "program": "bonsai_rmdwin10_f.dll",
+  "project_path": "/bonsai_rmdwin10_f.dll",
+  "methods": [
+    {"name": "updateAimPosition", "address": "180011fb0", "description": "writes SIMDVector to NPCData+0x30"},
+    {"name": "updateIsAiming", "address": "180012060", "description": "writes bool to NPCData+0x64"},
+    {"name": "updatePlayerAimingAtAI", "address": "1800120e0", "description": "writes bool to NPCData+0x70 (player aiming at this NPC)"},
+    {"name": "updatePlayerShootingAtAI", "address": "180012100", "description": "writes bool to NPCData+0x71 (player shooting at this NPC)"},
+    {"name": "processFlowPins", "address": "180012200", "description": "registers NPCManager flow pin metadata"},
+    {"name": "init", "address": "1800c6a60", "description": "initializes lock, map and members"},
+    {"name": "registerNPC", "address": "1800c6bd0", "description": "registers an NPC by GlobalID"},
+    {"name": "update", "address": "1800c6ca0", "description": "updates NPC snapshot/state"},
+    {"name": "getDataForGivenNPC", "address": "1800c7630", "description": "looks up node in map at this+0xc0 (key at node+0x20, value at node+0x30) and copies NPCData"}
+  ],
+  "last_updated": "2026-12-31"
+}
