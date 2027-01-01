@@ -242,3 +242,17 @@ void Keyboard::Reset()
     g_comboPressedState.clear();
     g_comboReleasedState.clear();
 }
+
+Key Keyboard::FromDigit(std::uint8_t digit) noexcept
+{
+    return digit <= 9
+        ? static_cast<Key>(static_cast<int>(Key::D0) + digit)
+        : Key::Unknown;
+}
+
+Key Keyboard::FromNumpadDigit(std::uint8_t digit) noexcept
+{
+    return digit <= 9
+        ? static_cast<Key>(static_cast<int>(Key::Numpad0) + digit)
+        : Key::Unknown;
+}

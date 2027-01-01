@@ -3,6 +3,7 @@
 
 #include <windows.h>
 
+#include <array>
 #include <cstdint>
 
 /**
@@ -261,6 +262,36 @@ public:
 
     /** Resets the edge-detection state for every key and combo. */
     static void Reset();
+
+    /**
+     * Converts a decimal digit (0-9) to its top-row key (Key::D0..Key::D9).
+     * Returns Key::Unknown for values outside 0-9.
+     */
+    static Key FromDigit(std::uint8_t digit) noexcept;
+
+    /**
+     * Converts a decimal digit (0-9) to its numpad key
+     * (Key::Numpad0..Key::Numpad9). Returns Key::Unknown outside 0-9.
+     */
+    static Key FromNumpadDigit(std::uint8_t digit) noexcept;
+
+    /** Returns the top-row digit keys 0-9 in order. */
+    static constexpr std::array<Key, 10> DigitKeys() noexcept
+    {
+        return {
+            Key::D0, Key::D1, Key::D2, Key::D3, Key::D4,
+            Key::D5, Key::D6, Key::D7, Key::D8, Key::D9,
+        };
+    }
+
+    /** Returns the numpad digit keys 0-9 in order. */
+    static constexpr std::array<Key, 10> NumpadDigitKeys() noexcept
+    {
+        return {
+            Key::Numpad0, Key::Numpad1, Key::Numpad2, Key::Numpad3, Key::Numpad4,
+            Key::Numpad5, Key::Numpad6, Key::Numpad7, Key::Numpad8, Key::Numpad9,
+        };
+    }
 };
 
 #endif // KEYBOARD_H
