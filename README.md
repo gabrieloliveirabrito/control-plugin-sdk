@@ -1,242 +1,248 @@
 # ControlPluginSDK
 
-**SDK for developing plugins and mods for [Control Ultimate Edition](https://www.ea.com/games/control/control-ultimate-edition)**
+A C++17 **static library** for building plugins for **Control Ultimate Edition**
+(Remedy Entertainment / Northlight engine). The SDK targets **Windows x64** at
+runtime and is designed to be built on Linux with MinGW-w64 or natively on
+Windows.
 
 ---
 
-## 🎮 About the Game
+## Current state
 
-**Control Ultimate Edition** is a first-person action RPG developed by Remedy Entertainment, starring **Jesse Faden**. The game takes place in The Department of Control, a surreal floating office.
+- **Artifact:** `libControlPluginSDK.a` (static library), not a standalone DLL.
+  Consumer plugins own the final DLL and its entry point.
+- **Compiler/ABI:** MinGW-w64 x64 (primary Linux cross-build) or MSVC on Windows.
+- **Source root:** `src/SDK/...` (there is no `include/` public tree or
+  `src/loader/`).
+- **Hooking:** MinHook only, wrapped by `Hook` and registered through
+  `ControlSDK`.
+- **Game support:** both the DX12 (`coregame_rmdwin10_f.dll`) and DX11
+  (`coregame_rmdwin7_f.dll`) game module variants are handled where explicit
+  RVAs are needed.
 
-### Key Features
+### Implemented modules
 
-- **Setting**: Surreal architectural office in a vertical scale
-- **Psychokinetic Powers**: Reality manipulation through the Ouroboros
-- **Non-linear Narrative**: Multiple endings based on player actions
-- **Complex Puzzles**: Unique physical-magical integration
-- **Interconnected World**: Vertical environments that connect dynamically
-
-### Available Editions
-
-- **Standard Edition**: Base game
-- **Ultimate Edition**: Includes additional DLC and expanded content
-
----
-
-## 📚 Documentation
-
-### Main Files
-
-| File | Description |
-| :--- | :--- |
-| `docs/architecture.md` | SDK Architecture - modular structure and responsibilities |
-| `docs/code_patterns.md` | Code patterns - SDK methods and hooks via MinHook |
-| `docs/build_configuration.md` | Build - prerequisites, CMake/Makefile, outputs |
-| `docs/roadmap_and_specs.md` | Roadmap - SPECS templates for new features |
-| `docs/reverse_engineering_database.md` | Database - usage of index and known addresses |
-| `docs/code_guidelines.md` | Guidelines - naming, errors, platform handling |
-| `docs/build_and_debugging.md` | Debugging - clean builds, debug symbols |
-| `docs/important_notes.md` | Critical notices - Windows target, MinHook only |
-| `docs/support_and_contribution.md` | Contribution - docs, features, process |
-| `docs/game_info.md` | Game Info - Control Ultimate Edition specs |
-
-### SPECS Structure
-New features will be documented in `SPECS/`:
-- Numeric specifications (00X-feature-name.md)
-- Public interface design
-- Required dependencies and integrations
-
----
-
-## 🏗️ Architecture
-
-### Project Structure
-
-```
-ControlPluginSDK/
-├── include/           # Public Headers (API)
-│   └── plugin.h      # Main interface
-├── src/               # Implementation
-│   ├── Core/          # Logger, essential utilities
-│   ├── Dumper/        # Memory analysis tools
-│   ├── hooking/       # MinHook management
-│   └── loader/        # Plugin initialization
-├── external/          # Dependencies (MinHook)
-└── build/             # Artifacts (.dll, .pdb)
-```
-
-### Main Components
-
-| Component | Responsibility | Files |
+| Module | Path | Responsibility |
 | :--- | :--- | :--- |
-| **Core** | Logger singleton, utilities | `src/Core/Logger.cpp` |
-| **Dumper** | Memory dump/VTable analysis | `src/Dumper/MemoryDumper.cpp` |
-| **Hook Manager** | MinHook wrapper | `src/hooking/` |
-| **Plugin Loader** | Init/cleanup flow | `src/loader/` |
+| `ControlSDK` | `src/SDK/Core/ControlSDK.*` | MinHook lifecycle, `HOOK_REGISTER` module registry, update callback |
+| `PluginRuntime` | `src/SDK/Core/PluginRuntime.*` | Minimal `DllMain` via `PLUGIN_REGISTER`, worker thread, game-module wait, teardown |
+| `Logger` | `src/SDK/Core/Logger.*` | Leveled file logger (`Logger::Init`, instance methods) |
+| `MemoryDumper` | `src/SDK/Dumper/MemoryDumper.*` | `IsReadable`, hex dumps, vtable dumps |
+| `GlobalIDMap` | `src/SDK/Game/Entity/GlobalIDMap.*` | Read-only access to `r::GlobalIDMap` (resolve IDs, snapshots) |
+| `EntityArchetype` | `src/SDK/Game/Entity/EntityArchetype.*` | Archetype/prefab name resolution via `EntityState+0x80 -> GlobalIDMap -> content::EntityArchetype` |
+| `EnemyArchetypeID` | `src/SDK/Game/Entity/EnemyArchetypeID.*` | Static catalog of 97 enemy archetype GlobalIDs and their `ag\enemies\*` paths |
+| `PlayerAvatar` | `src/SDK/Game/Player/PlayerAvatar.*` | Resolve Jesse's avatar, read/teleport transform, hook `serverLoadingComplete` |
+| `TextOverlay` | `src/SDK/Graphics/TextOverlay.*` | Direct2D/DirectWrite overlay over DX11/DX12 present |
+| `NativeTextOverlay` | `src/SDK/Graphics/NativeTextOverlay.*` | Experimental native SDF text via `rend::ShapeEngine::render` |
+| `ModuleHelper` | `src/SDK/Helper/ModuleHelper.*` | Loaded module base lookup and RVA resolution |
+| `Hook` | `src/SDK/Hook/Hook.*` | RAII MinHook wrapper (`Create`, `CreateAndEnable`, `Enable`, `Disable`, `Remove`) |
+| `Keyboard`, `Mouse`, `KeyCombo` | `src/SDK/Input/*` | Polling input helpers (`GetAsyncKeyState`-based) |
 
-### Dependencies
+Built-in hook modules (`PlayerAvatar`, `TextOverlay`, `NativeTextOverlay`) register
+themselves with `HOOK_REGISTER` and are installed/removed by
+`ControlSDK::Initialize()` / `ControlSDK::Shutdown()`.
 
-- **MinHook**: Hooking (included via submodules)
-- **CMake**: Build system (primary) / Makefile wrapper
-- **Compiler**: MinGW-w64 GCC 16.2+ (Linux build host)
-- **Target Platform**: Windows x64 (runtime)
+### Not yet exposed in the SDK
+
+- **Ammo and player aim target:** reverse-engineered offsets/functions are
+  documented under `reverse-engineering/` (`WeaponComponentState`, `NPCManager`),
+  but there is no SDK wrapper yet.
+- **Enemy spawning:** the static enemy archetype catalog and F6 spawn path exist
+  in the downstream plugin (`EternalFireFix`), but runtime validation of
+  `DynamicEntitySpawner::spawnAt` is still pending. See
+  `SPECS/003-enemy-archetype-spawn.md`.
+- **Cross-version coverage:** new game functions must be checked against both
+  win10 and win7 modules; offsets are not guaranteed to share a uniform delta.
 
 ---
 
-## 🔧 Installation and Build
+## Build
 
 ### Prerequisites
 
-- CMake 3.20+
-- GCC or Clang with C++17 support
-- Windows (for native game builds)
+```bash
+sudo apt install mingw-w64 cmake ninja-build git build-essential
+git submodule update --init --recursive
+```
 
-### Build Commands
+### Makefile (direct MinGW build)
 
 ```bash
-# Create build directory
-mkdir build && cd build
-
-# Compile (CMake)
-cmake .. -DCMAKE_CXX_COMPILER=g++
-cmake --build .
-
-# Or using Makefile wrapper
-make
-
-# Full rebuild (clears cache)
-rm -rf build/* && mkdir build && cd build && make
+make            # builds libControlPluginSDK.a
+make clean      # removes build/, build-cmake/ and libControlPluginSDK.a
 ```
 
-### DLL Export
+Objects are written under `build/`; the MinHook C sources from
+`external/minhook/` are compiled into the archive.
 
-After building, the files will be generated in `build/`:
-- `ControlPluginSDK.dll` - Main plugin (Windows x64)
-- `DebugSymbols.pdb` - Debug symbols (if enable build-type Debug)
+### CMake + Ninja
 
-**Important:** The SDK generates Windows binaries (.dll/.exe). When run on Linux via Wine, it uses the same Windows files.
+```bash
+make cmake      # configures build-cmake/ with mingw-toolchain.cmake and builds
+```
+
+Manual equivalent:
+
+```bash
+cmake -B build-cmake -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/mingw-toolchain.cmake" \
+  -DCMAKE_BUILD_TYPE=Release
+cmake --build build-cmake
+```
+
+Both paths produce the static library. Public compile definitions propagated to
+consumers are `MH_STATIC`, `WIN32_LEAN_AND_MEAN`, and `NOMINMAX`; public links are
+`d3d11`, `d3d12`, `dxgi`, `d2d1`, and `dwrite`.
 
 ---
 
-## 📁 Project Structure
+## Plugin development
 
+A consumer plugin links `libControlPluginSDK.a` and supplies three callbacks via
+`PLUGIN_REGISTER`. `PluginRuntime` emits `DllMain` and, on its worker thread:
+
+1. waits for a supported `coregame`/`renderer` module pair;
+2. calls `ControlSDK::Initialize()` (installs registered hook modules);
+3. runs the plugin initialize callback;
+4. calls the update callback every `updateIntervalMs` (default 20 ms);
+5. on unload, calls the plugin shutdown callback, hides overlays, removes hooks,
+   and closes the logger.
+
+Minimal example:
+
+```cpp
+#include <SDK/Core/ControlSDK.h>
+#include <SDK/Core/Logger.h>
+#include <SDK/Core/PluginRuntime.h>
+
+namespace
+{
+    Logger g_logger("MyPlugin");
+
+    bool InitializePlugin()
+    {
+        g_logger.Info("plugin initialized");
+        // ControlSDK hook modules are already installed here.
+        return true;
+    }
+
+    void UpdatePlugin()
+    {
+        // Called periodically on the PluginRuntime worker thread.
+    }
+
+    void ShutdownPlugin()
+    {
+        g_logger.Info("plugin shutting down");
+    }
+}
+
+PLUGIN_REGISTER("MyPlugin", InitializePlugin, UpdatePlugin, ShutdownPlugin);
 ```
+
+### Registering additional hook modules
+
+Include `SDK/Core/ControlSDK.h` and place `HOOK_REGISTER(ClassName)` in a `.cpp`
+translation unit that is linked into the final DLL. `ClassName` must provide:
+
+```cpp
+static bool InstallHooks();
+static void RemoveHooks();
+```
+
+Use `Hook` directly for individual detours:
+
+```cpp
+#include <SDK/Hook/Hook.h>
+
+Hook g_hook;
+
+bool InstallHooks()
+{
+    return g_hook.CreateAndEnable(targetAddress, detourFunction);
+}
+
+void RemoveHooks()
+{
+    g_hook.Remove();
+}
+```
+
+`Hook::GetOriginal<T>()` returns the trampoline to call the original function.
+Do not call `Hook::Initialize()`/`Uninitialize()` from a hook module;
+`ControlSDK` owns that lifecycle.
+
+### Logging
+
+`Logger::Init` is called by `PluginRuntime` with the registered plugin name.
+Inside modules use a local `Logger` instance and its `Info`/`Warn`/`Error`/
+`Critical`/`Debug` methods. `Logger::Flush()`/`Logger::Close()` are handled by
+the runtime on teardown.
+
+---
+
+## Repository layout
+
+```text
 ControlPluginSDK/
-├── AGENTS.md                    # Guidelines for AI agents
-├── CMakeLists.txt               # Build configuration
-├── Makefile                     # Linux build wrapper
-├── README.md                     # Main documentation
-├── docs/                        # Technical documentation
-│   ├── architecture.md          # SDK modular structure
-│   ├── code_patterns.md         # Methods and hooks patterns
-│   ├── build_configuration.md   # Prerequisites, CMake
-│   ├── roadmap_and_specs.md     # SPECS templates
-│   ├── reverse_engineering_db.md # Database usage
-│   ├── code_guidelines.md       # Naming, errors, platform
-│   ├── build_and_debugging.md   # Clean builds, debug
-│   ├── important_notes.md       # Critical notices
-│   ├── support_and_contribution.md # Docs and contribution
-│   └── game_info.md             # Control Ultimate Edition specs
-├── external/                    # External dependencies
-│   └── minhook/                # Hooking library
-├── include/                     # Public Headers (API)
-├── src/                         # SDK Implementation
-│   ├── Core/                   # Logger, essential utilities
-│   ├── Dumper/                 # Memory analysis tools
-│   ├── hooking/                # MinHook management
-│   └── loader/                 # Plugin init/cleanup
-└── SPECS/                       # Feature specifications
-    └── 00X-feature-name.md
+├── AGENTS.md                  # Rules for AI agents
+├── CMakeLists.txt             # Static library build definition
+├── Makefile                   # MinGW make wrapper (builds libControlPluginSDK.a)
+├── mingw-toolchain.cmake      # CMake cross-compilation toolchain
+├── docs/                      # Supporting technical documentation
+├── external/minhook/          # MinHook submodule
+├── src/SDK/                   # SDK source and headers
+│   ├── Core/                  # ControlSDK, PluginRuntime, Logger
+│   ├── Dumper/                # MemoryDumper
+│   ├── Game/Entity/           # GlobalIDMap, EntityArchetype, EnemyArchetypeID
+│   ├── Game/Player/           # PlayerAvatar
+│   ├── Graphics/              # TextOverlay, NativeTextOverlay
+│   ├── Helper/                # ModuleHelper
+│   ├── Hook/                  # Hook (MinHook RAII wrapper)
+│   └── Input/                 # Keyboard, Mouse, KeyCombo
+├── SPECS/                     # Feature specifications (000..003)
+└── reverse-engineering/       # Evidence-based RE database
 ```
 
-## ⚠️ Important Notices
-
-### Reverse Engineering
-Follow `docs/reverse_engineering_database.md`:
-- **Never invent** memory addresses or RVAs
-- Document evidence before implementing internal functions
-- Use Ghidra and runtime inspection when necessary
-- Distinguish between confirmed facts and speculations
-
-### Platform Targeting
-Follow `docs/important_notes.md`:
-- **Never** use different executable branches based on compiled platform
-- Code runtime is always Windows - MinGW-w64 generates Windows .dll/.exe
-- Use `#ifdef` only for build-time config, not runtime logic
-
-### Hooks and MinHook
-Follow `docs/code_patterns.md`:
-- MinHook is accessible only through the SDK abstraction
-- Ensure proper initialization and shutdown
+`reverse-engineering/index.json` is the lightweight entity catalog and
+`reverse-engineering/state.json` tracks the active investigation. Validated
+findings live in per-entity directories under `reverse-engineering/classes/`,
+`globals/`, `structs/`, `enums/`, `functions/`, and `investigations/`.
 
 ---
 
-### 🔑 Mandatory Ghidra MCP API Reference
-**ATTENTION: CRITICAL RULES ENFORCEMENT**
-Every method or function in the Ghidra MCP must be consulted and used **exclusively** as documented in `docs/ghidra_mcp_methods.md` and `docs/ghidra_mcp_methods.json`.
-It is **strictly forbidden** to invent, assume, or use any Ghidra MCP method that is not listed. These documents are the single source of truth for all Ghidra calls.
+## Important rules
 
-- Safe cleanup when removing hooks
+- **Runtime is Windows x64 only.** MinGW-w64 on Linux produces Windows binaries;
+  never branch runtime behavior on the compilation platform.
+- **MinHook only.** All detours go through `Hook`/`ControlSDK`; no alternative
+  hooking libraries.
+- **No `ControlPluginSDK::` namespace.** Components live in the global namespace
+  (or their existing module namespace).
+- **Evidence first.** Do not invent addresses/RVAs. Static claims must be backed
+  by verified Ghidra/tool output and persisted in `reverse-engineering/`;
+  distinguish `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, and `UNKNOWN`.
+- **Contributions:** branch prefixes `feat/`, `fix/`, `chore/`, `docs/`; pull
+  requests always target `development`, never `main`.
 
----
-
-## 🔄 Developing with Consumer Plugins
-
-Follow `docs/code_guidelines.md`:
-
-1. Modify the public API only considering existing consumers
-2. Keep the interface independent of the internal game implementation
-3. Avoid plugins consuming internal SDK headers
-4. Validate integration by inspecting consumer plugins
-5. **Never** move gameplay behavior into the SDK
-
-The SDK provides capabilities; plugins decide how to use them.
+Supporting documentation: `docs/` covers architecture, build configuration, code
+guidelines, reverse-engineering database usage, and the game overview. Where an
+older example in `docs/` conflicts with the headers under `src/SDK/` or this
+README, the headers and this README describe the current state.
 
 ---
 
-## 🧪 Build and Validation
+## License / disclaimer
 
-### Before Changing Build Configuration
-
-1. Inspect existing `CMakeLists.txt`
-2. Understand how MinHook is linked
-3. Preserve compatibility with consumer plugin
-
-### After Code Changes
-
-- Compile the SDK using `make` or `cmake --build .`
-- Test with a simple consumer plugin (if available)
-- Validate hooks and memory access
+Developed for educational and reverse-engineering research purposes. Control
+Ultimate Edition is copyright Remedy Entertainment and 505 Games. MinHook is
+MIT-licensed (see `external/minhook/`).
 
 ---
 
-## 📝 Contribution
-
-Follow `docs/support_and_contribution.md`:
-
-- Read `docs/code_guidelines.md` before creating new code
-- Use PascalCase naming patterns, `ControlPluginSDK::` prefix must never be used
-- Document new features in SPECS/ with numeric templates
-- Test build output in a Windows environment (if possible)
-
----
-
-## 📜 License
-
-This SDK is developed for educational purposes and reverse engineering research. See the Control Ultimate Edition EULA for terms of use.
-
----
-
-## 🔗 Useful Links
+## Useful links
 
 - [Control Ultimate Edition on EA](https://www.ea.com/games/control/control-ultimate-edition)
 - [Remedy Entertainment](https://www.remedyentertainment.com/)
 - [PCGamingWiki - Control](https://pcgamingwiki.com/wiki/Control)
-- [Epic Games Store](https://store.epicgames.com/en-US/p/control--ultimate-edition)
-- [MinHook Documentation](https://github.com/TsudaKageyu/minhook)
-
----
-
-**Developed in C++17, built with CMake. Hooks via MinHook.**
-
-*Project maintained for educational purposes only. Control Ultimate Edition is copyrighted by Remedy Entertainment and 505 Games.*
+- [MinHook](https://github.com/TsudaKageyu/minhook)
